@@ -3,6 +3,7 @@
 //! Exit codes: 0 nothing found, 1 something found, 2 the check could not be done.
 
 mod entries;
+mod github;
 mod json;
 mod markdown;
 mod replay;
@@ -35,6 +36,8 @@ enum Format {
     Json,
     /// A table for a pull request or a CI job summary.
     Markdown,
+    /// One GitHub annotation for each finding that affects the exit code, and nothing else.
+    Github,
 }
 
 /// Where the transaction comes from. Both commands take the same options.
@@ -86,11 +89,14 @@ fn contract(text: &str) -> Result<ScAddress, String> {
 }
 
 fn main() -> ExitCode {
-    match run(Args::parse()) {
+    let args = Args::parse();
+    let github = matches!(args.format, Format::Github);
+    match run(args) {
         Ok(false) => ExitCode::SUCCESS,
         Ok(true) => ExitCode::from(1),
         Err(why) => {
-            eprintln!("error: {why}");
+            let why = why.to_string();
+            eprintln!("error: {}", if github { github::plain(&why) } else { why });
             ExitCode::from(2)
         }
     }
@@ -119,6 +125,7 @@ fn run(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
                 Format::Text => print!("{}", entries::text(&tx, &attached)),
                 Format::Json => println!("{:#}", json::entries(&tx, &attached)),
                 Format::Markdown => print!("{}", markdown::entries(&tx, &attached)),
+                Format::Github => print!("{}", github::entries(&attached)),
             }
             Ok(attached.iter().any(entries::Attached::is_exposed))
         }
@@ -131,12 +138,13 @@ fn run(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
         } => {
             let tx = tx::decode(&input(source)?)?;
             let report = replay::run(rpc::Http::new(&rpc_url), &tx, later, &assume_signed)?;
+            let allow: Vec<&str> = allow.iter().map(String::as_str).collect();
             match args.format {
                 Format::Text => print!("{}", replay::text(&tx, &report)),
                 Format::Json => println!("{:#}", json::replay(&tx, &report)),
                 Format::Markdown => print!("{}", markdown::replay(&tx, &report)),
+                Format::Github => print!("{}", github::replay(&report, &allow)),
             }
-            let allow: Vec<&str> = allow.iter().map(String::as_str).collect();
             for name in unmatched(&allow, &report) {
                 eprintln!("warning: --allow {name} matched no detached part");
             }

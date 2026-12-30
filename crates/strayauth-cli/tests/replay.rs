@@ -142,6 +142,47 @@ fn a_clean_call_exits_with_zero() {
     assert_eq!(errors, "");
 }
 
+#[test]
+fn github_output_has_an_annotation_until_the_finding_is_allowed() {
+    let saved = saved(Address::generate);
+    let github = |options: &[&str]| {
+        let ledger = saved.ledger.clone();
+        let options = [&["--format", "github"], options].concat();
+        replay(&saved.deposit, &options, move |request| {
+            result_of(&ledger, request)
+        })
+    };
+    let (code, report, errors) = github(&[]);
+    assert_eq!((code, errors.as_str()), (Some(1), ""));
+    assert_eq!(report.lines().count(), 1, "{report}");
+    let start = "::error title=Stray authorization::DETACHED ";
+    assert!(report.starts_with(start), "{report}");
+    // The details of the finding are in the same annotation.
+    assert!(
+        report.contains("%0A             never written: "),
+        "{report}"
+    );
+
+    let allowed = github(&["--allow", "transfer"]);
+    assert_eq!(allowed, (Some(0), String::new(), String::new()));
+}
+
+#[test]
+fn an_error_of_the_server_cannot_give_github_a_command() {
+    let saved = saved(Address::generate);
+    let options = ["--format", "github"];
+    let (code, report, errors) = replay(
+        &saved.transfer,
+        &options,
+        |_| json!({ "error": { "message": "full\n::error::fake ##[error]fake" } }),
+    );
+    assert_eq!((code, report.as_str()), (Some(2), ""));
+    assert_eq!(
+        errors,
+        "error: RPC: getLatestLedger failed: full ::error::fake ## [error]fake\n"
+    );
+}
+
 /// The error comes after the run has started. What was found until then is not a result.
 #[test]
 fn a_server_error_exits_with_two_and_prints_no_report() {
