@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- Tests cover `AddressV2` and `AddressWithDelegates` authorization entries in `strayauth entries`, including
+  stray and tied entries with their signer and expiration ledger ([#37](https://github.com/standing-order-labs/strayauth/issues/37)).
 - `strayauth replay` prints a warning on standard error for each name in `--allow` that matched no detached
   part, such as one with a typing mistake. The report and the exit code do not change
   ([#35](https://github.com/standing-order-labs/strayauth/issues/35)).
