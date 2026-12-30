@@ -6,10 +6,18 @@ use crate::{
 };
 use soroban_sdk::{
     testutils::{HostError, Ledger as _, SnapshotSource},
-    xdr::{LedgerEntry, LedgerKey, ScAddress},
+    xdr::{
+        ContractDataDurability, ContractExecutable, LedgerEntry, LedgerEntryData, LedgerKey,
+        LedgerKeyAccount, LedgerKeyContractCode, LedgerKeyContractData, ScAddress, ScVal,
+        SorobanAuthorizedFunction, SorobanAuthorizedInvocation,
+    },
     Address, Bytes, Env,
 };
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 use strayauth::{Probe, ProbeError, Report};
 
 /// The check could not be done.
@@ -53,6 +61,9 @@ impl std::error::Error for ReplayError {}
 /// Fetches entries the first time they are needed and keeps them for later runs.
 struct Remote<T> {
     rpc: Rc<T>,
+    /// Entries that were fetched together before the call. Each one moves to `cache` when it is used, so
+    /// that a change to an entry which nobody read does not count.
+    ahead: RefCell<BTreeMap<LedgerKey, Found>>,
     cache: RefCell<BTreeMap<LedgerKey, Found>>,
     failure: RefCell<Option<RpcError>>,
 }
@@ -69,7 +80,8 @@ impl<T: Transport> SnapshotSource for Remote<T> {
         if self.failure.borrow().is_some() {
             return Ok(None);
         }
-        match rpc::ledger_entry(&*self.rpc, key) {
+        let ahead = self.ahead.borrow_mut().remove(key.as_ref());
+        match ahead.map_or_else(|| rpc::ledger_entry(&*self.rpc, key), Ok) {
             Ok(found) => {
                 let shared = share(&found);
                 self.cache.borrow_mut().insert((**key).clone(), found);
@@ -86,6 +98,24 @@ impl<T: Transport> SnapshotSource for Remote<T> {
 }
 
 impl<T: Transport> Remote<T> {
+    /// Fetch what the call is sure to need in two requests: the contracts and accounts that the
+    /// transaction names, and then the code of those contracts. Everything else waits for `get`.
+    fn fetch_ahead(&self, tx: &ContractTx) -> Result<(), RpcError> {
+        let named: BTreeSet<LedgerKey> = named(tx).into_iter().filter_map(entry_of).collect();
+        let found = self.fetch(named)?;
+        self.fetch(found.iter().filter_map(code_of).collect())?;
+        Ok(())
+    }
+
+    /// Fetch these entries in one request, or in none if there are no keys.
+    fn fetch(&self, keys: BTreeSet<LedgerKey>) -> Result<Vec<Found>, RpcError> {
+        let keys: Vec<LedgerKey> = keys.into_iter().collect();
+        let found = rpc::ledger_entries(&*self.rpc, &keys)?;
+        let entries = keys.into_iter().zip(found.iter().cloned());
+        self.ahead.borrow_mut().extend(entries);
+        Ok(found)
+    }
+
     /// Whether what was used is not the state of the ledger `sequence`, or has changed since it was read.
     fn has_changed(&self, sequence: u32) -> Result<bool, RpcError> {
         let cache = self.cache.borrow();
@@ -97,6 +127,61 @@ impl<T: Transport> Remote<T> {
                 .is_some_and(|(entry, _)| entry.last_modified_ledger_seq > sequence)
         };
         Ok(now.iter().ne(cache.values()) || now.iter().any(newer))
+    }
+}
+
+/// The called contract, the addresses among its arguments, and those in the attached entries.
+fn named(tx: &ContractTx) -> Vec<&ScAddress> {
+    fn contracts<'a>(call: &'a SorobanAuthorizedInvocation, into: &mut Vec<&'a ScAddress>) {
+        if let SorobanAuthorizedFunction::ContractFn(args) = &call.function {
+            into.push(&args.contract_address);
+        }
+        for inner in call.sub_invocations.iter() {
+            contracts(inner, into);
+        }
+    }
+    let call = tx.call.as_xdr();
+    let mut named = vec![&call.contract_address];
+    named.extend(call.args.iter().filter_map(|arg| match arg {
+        ScVal::Address(address) => Some(address),
+        _ => None,
+    }));
+    for entry in tx.auth.iter() {
+        contracts(&entry.root_invocation, &mut named);
+    }
+    named
+}
+
+/// The entry that has to exist for an address to be used: the account, or the contract's instance.
+fn entry_of(address: &ScAddress) -> Option<LedgerKey> {
+    match address {
+        ScAddress::Account(id) => Some(LedgerKey::Account(LedgerKeyAccount {
+            account_id: id.clone(),
+        })),
+        ScAddress::Contract(_) => Some(LedgerKey::ContractData(LedgerKeyContractData {
+            contract: address.clone(),
+            key: ScVal::LedgerKeyContractInstance,
+            durability: ContractDataDurability::Persistent,
+        })),
+        _ => None,
+    }
+}
+
+/// The code that a contract's instance names by its hash. Asset contracts are part of the host and have none.
+/// Whatever another kind needs is fetched on demand.
+fn code_of(found: &Found) -> Option<LedgerKey> {
+    let (entry, _) = found.as_ref()?;
+    let LedgerEntryData::ContractData(data) = &entry.data else {
+        return None;
+    };
+    let ScVal::ContractInstance(instance) = &data.val else {
+        return None;
+    };
+    match &instance.executable {
+        ContractExecutable::Wasm(hash) => Some(LedgerKey::ContractCode(LedgerKeyContractCode {
+            hash: hash.clone(),
+        })),
+        _ => None,
     }
 }
 
@@ -143,9 +228,11 @@ fn attempt<T: Transport + 'static>(
     let sequence = info.sequence_number;
     let remote = Rc::new(Remote {
         rpc: rpc.clone(),
+        ahead: RefCell::default(),
         cache: RefCell::default(),
         failure: RefCell::default(),
     });
+    remote.fetch_ahead(tx).map_err(ReplayError::Rpc)?;
     let call = tx.call.clone();
     let mut probe = Probe::new(Env::clone, move |_, _| call.clone())
         .on_source(remote.clone(), info)
@@ -200,7 +287,9 @@ mod tests {
     use serde_json::Value;
     use soroban_sdk::{
         testutils::Address as _,
-        xdr::{Limits, ReadXdr},
+        xdr::{
+            ContractId, Hash, Limits, ReadXdr, SorobanAuthorizationEntry, SorobanCredentials, VecM,
+        },
     };
     use std::cell::Cell;
     use strayauth::{Call, Kind, LedgerSnapshot, Verdict};
@@ -319,6 +408,66 @@ mod tests {
                 "after {fail_after}: {error:?}"
             );
         }
+    }
+
+    #[test]
+    fn what_the_transaction_names_comes_in_two_requests() {
+        let (mut server, tx) = server(u32::MAX);
+        let (lookups, asked) = (server.lookups.clone(), Rc::new(RefCell::new(vec![])));
+        let requests = asked.clone();
+        server.event = Box::new(move |keys, _| requests.borrow_mut().push(keys.to_vec()));
+        run(server, &tx, 0, &[]).unwrap();
+        let asked = asked.borrow();
+        let call = tx.call.as_xdr();
+        assert!(asked[0].contains(&entry_of(&call.contract_address).unwrap()));
+        assert!(asked[1]
+            .iter()
+            .all(|key| matches!(key, LedgerKey::ContractCode(_))));
+        // The last request is the second look at every entry that was used. When each of them had a request
+        // of its own, that made one more than there are entries.
+        let before = asked.last().unwrap().len() + 1;
+        let now = lookups.get() as usize;
+        assert!(now < before, "{now} requests, and {before} before");
+    }
+
+    /// The transaction names a contract that the call never touches, and somebody else uses it meanwhile.
+    #[test]
+    fn a_change_to_an_entry_that_was_not_used_does_not_start_the_run_again() {
+        let (mut server, mut tx) = server(u32::MAX);
+        let runs = server.runs.clone();
+        let vault = entry_of(&tx.call.as_xdr().contract_address).unwrap();
+        let mut call = tx.call.as_xdr().clone();
+        call.contract_address = ScAddress::Contract(ContractId(Hash([7; 32])));
+        let unused = entry_of(&call.contract_address).unwrap();
+        let ledger = server.ledger.get_mut();
+        let (_, copy) = ledger
+            .ledger_entries
+            .iter()
+            .find(|(k, _)| **k == vault)
+            .unwrap();
+        let copy = copy.clone();
+        ledger.ledger_entries.push((Box::new(unused.clone()), copy));
+        tx.auth.push(SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::SourceAccount,
+            root_invocation: SorobanAuthorizedInvocation {
+                function: SorobanAuthorizedFunction::ContractFn(call),
+                sub_invocations: VecM::default(),
+            },
+        });
+        let asked = Rc::new(Cell::new(0));
+        let times = asked.clone();
+        server.event = Box::new(move |keys, ledger| {
+            if keys.contains(&unused) {
+                times.set(times.get() + 1);
+                ledger.sequence_number += 1;
+                let now = ledger.sequence_number;
+                let (_, (entry, _)) = ledger.ledger_entries.last_mut().unwrap();
+                entry.last_modified_ledger_seq = now;
+            }
+        });
+        let report = run(server, &tx, 0, &[]).unwrap();
+        assert_eq!(report.findings[0].verdict, Verdict::Detached);
+        assert_eq!((asked.get(), runs.get()), (1, 1));
     }
 
     /// The entry with the user's tokens. Every run of the probe reads it.

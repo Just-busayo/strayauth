@@ -26,8 +26,8 @@ replaced by one that approves everything, so the wallet's own rules are not test
 **Order.** Stray entries are tried alone, and then after the stray entries recorded before them.
 Other orders and other subsets are not tried.
 
-**Live state over RPC.** Entries are read one by one, and the network can change them in between. After a
-replay the tool reads all of them again. If one has changed, it throws the result away and starts over, three
+**Live state over RPC.** Entries are read in several requests, and the network can change them in between. After a
+replay the tool reads all that it used again. If one has changed, it throws the result away and starts over, three
 runs in total. After that it ends with exit code 2 and says that the ledger kept changing. A contract that
 changes in almost every ledger may need several tries, or cannot be checked this way. A new ledger that
 changes none of these entries does not matter.
