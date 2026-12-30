@@ -38,6 +38,7 @@
 | [Threat model](threat-model.md) | The attack, and the risks of the tool itself |
 | [Similar projects](comparison.md) | What other tools do, and how they differ |
 | [Testnet record](deployments/testnet.md) | What was deployed, what happened, how to repeat it |
+| [Other people's contracts](deployments/others.md) | Three outside projects compared with testnet, and where the verdicts differ |
 
 ## Working on it
 
