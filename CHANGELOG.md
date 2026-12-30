@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Reports show what a ledger entry holds before the call, after the whole call and after the replay, when these
   values are whole numbers. JSON has them as `before`, `intended` and `detached`, and the library as
   `Difference::numbers` ([#24](https://github.com/standing-order-labs/strayauth/issues/24)).
+- `strayauth replay --ledger-file` replays from a ledger saved by `stellar snapshot create`, without a
+  network ([#21](https://github.com/standing-order-labs/strayauth/issues/21)).
 - `strayauth entries` and `strayauth replay` read the transaction from a file with `--tx-file`, which works the
   same in every shell ([#10](https://github.com/standing-order-labs/strayauth/issues/10)).
 

@@ -41,6 +41,20 @@ call CB4I…JYMK.deposit
 The line below shows what the entry holds before the call, after the whole call and after the replay. It
 appears when these values are whole numbers. `none` means that the entry does not exist at that moment.
 
+## Replay from a file
+
+A replay over RPC uses the ledger as it is now. To check the same state again later, or a ledger that the
+servers no longer keep, save it with the Stellar CLI and replay from the file:
+
+```sh
+stellar snapshot create --network testnet --address CB4I...JYMK --out ledger.json
+strayauth replay --ledger-file ledger.json --tx-file tx.txt
+```
+
+Name every contract the call touches with `--address`, and their code with `--wasm-hash` if needed: an
+entry that is not in the file is missing for the replay. Nothing is read over the network, so the same file
+and transaction always give the same report.
+
 ## Look at attached entries
 
 ```sh

@@ -26,7 +26,8 @@ Runs the call locally on a copy of a network's state and replays its stray parts
 
 | Option | Meaning |
 | --- | --- |
-| `--rpc-url <URL>` | A Stellar RPC server. Also read from `STELLAR_RPC_URL`. Required. |
+| `--rpc-url <URL>` | A Stellar RPC server. Read from `STELLAR_RPC_URL` when neither this nor `--ledger-file` is given. |
+| `--ledger-file <PATH>` | A ledger saved by `stellar snapshot create`. Nothing is read over the network. Cannot be combined with `--rpc-url`; `STELLAR_RPC_URL` is then ignored. |
 | `--tx-file <PATH>` | A UTF-8 file that holds the transaction. Cannot be combined with `--tx`. |
 | `--tx <TX>` | The transaction as base64 XDR. Read from standard input when left out. |
 | `--later <LEDGERS>` | Submit detached parts this many ledgers from now. Default 0. A delay that ends too close to the highest ledger number is an error. |
@@ -41,7 +42,8 @@ count as a match, and the name may still be needed. A part that broke an invaria
 report and the exit code are the same with and without the warning.
 
 RPC methods used: `getLatestLedger`, `getNetwork` and `getLedgerEntries`. None of them changes
-anything.
+anything. With `--ledger-file` none is used. A file that cannot be read, or is not a ledger, ends with exit
+code 2.
 
 ## Transactions it accepts
 
