@@ -202,3 +202,21 @@ for (const t of [tka, tkb]) {
   for (const user of [userA, userB]) await send(new Contract(t).call("mint", address(user), i128(10_000n * UNIT)), stranger);
 }
 console.log(`  TKA ${tka}\n  TKB ${tkb}`);
+
+// 1. OpenZeppelin stellar-contracts, examples/fungible-vault. The user deposits their own TKA.
+console.log("\nOpenZeppelin fungible-vault");
+const vault = named(
+  await create(await upload(wasm("fungible_vault_example"), stranger), stranger, [
+    text("Vault share"),
+    text("VSH"),
+    address(tka),
+    u32(0),
+  ]),
+  "vault",
+);
+console.log(`  vault ${vault}`);
+await examine(
+  "vault",
+  calling(vault, "deposit", i128(100n * UNIT), address(userA), address(userA), address(userA)),
+  [tka, vault],
+);
