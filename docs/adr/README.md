@@ -13,6 +13,7 @@ Each record says what was decided, what follows from it, and what was turned dow
 9. [Try refused entries again, in order](0009-retry-refused-entries-in-order.md)
 10. [A panic is not a broken invariant](0010-a-panic-is-not-a-broken-invariant.md)
 11. [Look at every entry again after a replay](0011-check-for-changes-after-a-replay.md)
+12. [Try every order of earlier entries, up to a limit](0012-try-every-order-up-to-a-limit.md)
 
 To propose a new one, copy the headings of any record, take the next number, and open a pull request.
 A record is not edited after it is accepted. A later record replaces it and links back.

@@ -23,8 +23,10 @@ replaced by one that approves everything, so the wallet's own rules are not test
 
 **Contract creations.** Entries that authorize creating a contract are reported and not replayed.
 
-**Order.** Stray entries are tried alone, and then after the stray entries recorded before them.
-Other orders and other subsets are not tried.
+**Order.** A stray entry is tried alone. When it is refused, it is tried after the stray entries recorded
+before it: every combination of them, the shortest first, each in every order. This stops after 64 replays
+for one entry, or what `max_orders` says, and the entry is then reported as not checked. Entries recorded
+after it are never tried first.
 
 **Live state over RPC.** Entries are read one by one, and the network can change them in between. After a
 replay the tool reads all of them again. If one has changed, it throws the result away and starts over, three

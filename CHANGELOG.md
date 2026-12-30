@@ -10,12 +10,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - `--format github` prints one GitHub annotation for each finding that affects the exit code, so that it shows on
   the pull request
   ([#27](https://github.com/standing-order-labs/strayauth/issues/27)).
+- An Action for GitHub, which installs a release, checks its checksum, runs `strayauth` and writes the result to the
+  job summary
+  ([#50](https://github.com/standing-order-labs/strayauth/issues/50)).
+- `Finding::watched_number` returns the watched number with a given name, so that tests do not depend on the
+  order of the numbers ([#15](https://github.com/standing-order-labs/strayauth/issues/15)).
+- Tests cover `AddressV2` and `AddressWithDelegates` authorization entries in `strayauth entries`, including
+  stray and tied entries with their signer and expiration ledger ([#37](https://github.com/standing-order-labs/strayauth/issues/37)).
 - `strayauth replay` prints a warning on standard error for each name in `--allow` that matched no detached
   part, such as one with a typing mistake. The report and the exit code do not change
   ([#35](https://github.com/standing-order-labs/strayauth/issues/35)).
+- Reports show the arguments of the call where a stray entry starts. A transfer shows its amount and its whole
+  recipient, other values are cut, and JSON has them in base64 XDR as `args`
+  ([#45](https://github.com/standing-order-labs/strayauth/issues/45)).
 - Reports show what a ledger entry holds before the call, after the whole call and after the replay, when these
   values are whole numbers. JSON has them as `before`, `intended` and `detached`, and the library as
   `Difference::numbers` ([#24](https://github.com/standing-order-labs/strayauth/issues/24)).
+- `strayauth replay --ledger-file` replays from a ledger saved by `stellar snapshot create`, without a
+  network ([#21](https://github.com/standing-order-labs/strayauth/issues/21)).
 - `strayauth entries` and `strayauth replay` read the transaction from a file with `--tx-file`, which works the
   same in every shell ([#10](https://github.com/standing-order-labs/strayauth/issues/10)).
 
@@ -31,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - `Skip` has a new case, `Panicked`, and is not `Copy` any more, because it holds the name. Code that matches
   every case of `Skip` or `ProbeError` has to add the new ones.
 - `strayauth` RPC errors now explain when a server does not return JSON or JSON-RPC (for example, a Horizon URL instead of a Stellar RPC server) without printing the URL ([#41](https://github.com/standing-order-labs/strayauth/issues/41)).
+- An entry that is refused alone is tried after every combination and order of the stray entries before it,
+  shortest first, up to `Probe::max_orders` replays. Before, only the order in which they were recorded was
+  tried. `Skip` has a new case, `TooManyOrders`, for an entry that reaches the limit. Code that matches every
+  case has to add it ([#31](https://github.com/standing-order-labs/strayauth/issues/31)).
 - `ProbeError` has a new case, `DelayTooLong`. Code that matches every case has to add it.
 
 ### Fixed

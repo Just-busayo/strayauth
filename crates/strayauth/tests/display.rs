@@ -45,3 +45,26 @@ fn addresses_are_shortened() {
     assert!(!text.contains(&full));
     assert!(text.contains(&full[..4]));
 }
+
+#[test]
+fn a_stray_transfer_shows_how_much_goes_to_whom() {
+    let report = common::deposit(common::loose, 100).run().unwrap();
+    let vault = report.call.as_xdr().contract_address.to_string();
+    let text = report.to_string();
+    assert!(
+        text.contains(&format!("\n             transfers 100 to {vault}\n")),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_users_own_call_has_no_arguments_line() {
+    let text = common::deposit(common::tied, 100)
+        .run()
+        .unwrap()
+        .to_string();
+    assert!(
+        !text.contains("transfers ") && !text.contains("with "),
+        "{text}"
+    );
+}
