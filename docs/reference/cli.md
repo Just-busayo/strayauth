@@ -32,6 +32,7 @@ Runs the call locally on a copy of a network's state and replays its stray parts
 | `--later <LEDGERS>` | Submit detached parts this many ledgers from now. Default 0. A delay that ends too close to the highest ledger number is an error. |
 | `--allow <FUNCTION>` | Accept detached parts that start at this function. Can be repeated. |
 | `--assume-signed <CONTRACT>` | Take the approval of this smart wallet for granted. Can be repeated. |
+| `--full-addresses` | Print addresses in full in the text report and in errors, to copy them into an explorer or into `--assume-signed`. JSON and Markdown stay the same. |
 
 The URL never appears in an error message, because it may contain an API key.
 

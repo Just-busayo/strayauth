@@ -37,6 +37,41 @@ fn a_tied_call_reads_as_ok() {
     );
 }
 
+/// Every address in `text` as the default form shows it.
+fn shortened(text: &str) -> String {
+    let is_letter = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit();
+    let words = text.split_inclusive(|c| !is_letter(c));
+    let short = |word: &str| match word.trim_end_matches(|c| !is_letter(c)) {
+        address if address.len() == 56 => {
+            format!("{}…{}{}", &address[..4], &address[52..], &word[56..])
+        }
+        _ => word.to_string(),
+    };
+    words.map(short).collect()
+}
+
+#[test]
+fn the_alternate_form_prints_every_address_in_full() {
+    let report = common::deposit(common::loose, 100).run().unwrap();
+    let (short, full) = (report.to_string(), format!("{report:#}"));
+    assert!(short.contains('…') && !full.contains('…'), "{full}");
+    let finding = &report.findings[0];
+    let (user, token) = (&finding.entry.authorizer, finding.entry.root().unwrap());
+    let (vault, token) = (
+        &report.call.as_xdr().contract_address,
+        &token.as_xdr().contract_address,
+    );
+    for expected in [
+        format!("call {vault}.deposit\n"),
+        format!("  DETACHED {user} signs {token}.transfer; "),
+        format!("never written: {vault} Shares({user})\n"),
+    ] {
+        assert!(full.contains(&expected), "missing {expected:?} in:\n{full}");
+    }
+    // Nothing else differs.
+    assert_eq!(shortened(&full), short);
+}
+
 #[test]
 fn addresses_are_shortened() {
     let report = common::deposit(common::tied, 100).run().unwrap();

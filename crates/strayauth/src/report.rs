@@ -1,6 +1,6 @@
 //! What a probe found.
 
-use crate::{enforce::Unsupported, probe::short, state::Difference, Call, Entry};
+use crate::{enforce::Unsupported, probe::shown, state::Difference, Call, Entry};
 
 /// What happened when one entry was submitted without the call it was signed for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -166,24 +166,26 @@ impl Report {
     }
 }
 
+/// `{}` shortens addresses, and `{:#}` prints them in full.
 impl std::fmt::Display for Report {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let contract = short(&self.call.as_xdr().contract_address);
+        let contract = shown(&self.call.as_xdr().contract_address, f.alternate());
         writeln!(f, "call {contract}.{}", self.call.function())?;
         if self.findings.is_empty() {
             writeln!(f, "  needs no signed authorization")?;
         }
         for finding in &self.findings {
-            write!(f, "{finding}")?;
+            finding.fmt(f)?;
         }
         Ok(())
     }
 }
 
+/// `{}` shortens addresses, and `{:#}` prints them in full.
 impl std::fmt::Display for Finding {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let who = short(&self.entry.authorizer);
-        let root = self.root_label();
+        let who = shown(&self.entry.authorizer, f.alternate());
+        let root = self.root(f.alternate());
         match &self.verdict {
             Verdict::Tied => {
                 writeln!(f, "  ok       {who} signs {root}, which is the call itself")?
@@ -227,7 +229,9 @@ impl std::fmt::Display for Finding {
             )?;
         }
         for difference in &self.differences {
-            writeln!(f, "             {difference}")?;
+            f.write_str("             ")?;
+            difference.fmt(f)?;
+            writeln!(f)?;
             if let Some(numbers) = &difference.numbers {
                 writeln!(f, "               {numbers}")?;
             }
@@ -245,10 +249,14 @@ impl std::fmt::Display for Finding {
 impl Finding {
     /// The function the entry starts at, with the contract shortened.
     pub fn root_label(&self) -> String {
+        self.root(false)
+    }
+
+    fn root(&self, in_full: bool) -> String {
         match self.entry.root() {
             Some(call) => format!(
                 "{}.{}",
-                short(&call.as_xdr().contract_address),
+                shown(&call.as_xdr().contract_address, in_full),
                 call.function()
             ),
             None => "contract creation".to_string(),
