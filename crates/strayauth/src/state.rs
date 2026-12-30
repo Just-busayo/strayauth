@@ -176,7 +176,7 @@ fn numbers(before: &Held, intended: &Held, detached: &Held) -> Option<Numbers> {
     })
 }
 
-fn whole_number(value: &ScVal) -> Option<String> {
+pub(crate) fn whole_number(value: &ScVal) -> Option<String> {
     Some(match value {
         ScVal::U32(n) => n.to_string(),
         ScVal::I32(n) => n.to_string(),
@@ -230,8 +230,8 @@ fn describe(key: &LedgerKey) -> String {
     }
 }
 
-/// A storage key the way its author wrote it: `Shares(CAAA…D2KM)`.
-fn value(v: &ScVal) -> String {
+/// A storage key the way its author wrote it: `Shares(CAAA…D2KM)`. Reports use it for arguments too.
+pub(crate) fn value(v: &ScVal) -> String {
     match v {
         ScVal::Symbol(s) => s.0.to_utf8_string_lossy(),
         ScVal::String(s) => format!("{:?}", s.0.to_utf8_string_lossy()),

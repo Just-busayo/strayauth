@@ -159,3 +159,29 @@ fn a_server_error_exits_with_two_and_prints_no_report() {
         "error: RPC: getLedgerEntries failed: the disk is full\n"
     );
 }
+
+#[test]
+fn the_reports_carry_the_arguments_of_a_stray_call() {
+    let first = saved(Address::generate);
+    let (_, markdown, _) = replay(&first.deposit, &["--format", "markdown"], move |request| {
+        result_of(&first.ledger, request)
+    });
+    assert!(
+        markdown.contains("transfer, transfers 100 to "),
+        "{markdown}"
+    );
+
+    let second = saved(Address::generate);
+    let (_, json, _) = replay(&second.deposit, &["--format", "json"], move |request| {
+        result_of(&second.ledger, request)
+    });
+    let report: Value = serde_json::from_str(&json).unwrap();
+    let args = report["findings"][0]["root"]["args"].as_array().unwrap();
+    assert_eq!(args.len(), 3, "{json}");
+    use soroban_sdk::xdr::{ReadXdr, ScVal};
+    let amount = ScVal::from_xdr_base64(args[2].as_str().unwrap(), Limits::none()).unwrap();
+    assert_eq!(
+        amount,
+        ScVal::I128(soroban_sdk::xdr::Int128Parts { hi: 0, lo: 100 })
+    );
+}

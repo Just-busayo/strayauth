@@ -1,6 +1,15 @@
 //! What a probe found.
 
-use crate::{enforce::Unsupported, probe::short, state::Difference, Call, Entry};
+use crate::{
+    enforce::Unsupported,
+    probe::short,
+    state::{value, whole_number, Difference},
+    Call, Entry,
+};
+use soroban_sdk::xdr::ScVal;
+
+/// The most characters that one argument takes in a report. Longer values are cut.
+const LONGEST: usize = 24;
 
 /// What happened when one entry was submitted without the call it was signed for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,6 +228,12 @@ impl std::fmt::Display for Finding {
             }
             Verdict::Skipped(why) => writeln!(f, "  SKIPPED  {who} signs {root}: {why}")?,
         }
+        // Under the user's own call they add nothing: the user chose them.
+        if self.verdict != Verdict::Tied {
+            if let Some(arguments) = self.arguments() {
+                writeln!(f, "             {arguments}")?;
+            }
+        }
         if !self.after.is_empty() {
             let count = self.after.len();
             writeln!(
@@ -274,5 +289,123 @@ impl Finding {
             ),
             None => "contract creation".to_string(),
         }
+    }
+
+    /// The arguments of the call where the entry starts, as the text report prints them, such as
+    /// `with CAAA…D2KM, 7`. `None` for a contract creation.
+    ///
+    /// Addresses are shortened, and a value longer than 24 characters is cut. A transfer is the
+    /// exception: its amount and its recipient decide how bad a finding is, so they are printed whole,
+    /// as `transfers 100 to CAAA…` with the whole address.
+    pub fn arguments(&self) -> Option<String> {
+        let root = self.entry.root()?;
+        let args = root.as_xdr().args.as_slice();
+        if let Some(transfer) = transfer(&root.function(), args) {
+            return Some(transfer);
+        }
+        Some(match args {
+            [] => "with no arguments".to_string(),
+            _ => format!(
+                "with {}",
+                args.iter()
+                    .map(argument)
+                    .collect::<std::vec::Vec<_>>()
+                    .join(", ")
+            ),
+        })
+    }
+}
+
+/// `transfer(from, to, amount)` of the token interface, with nothing shortened or cut.
+fn transfer(function: &str, args: &[ScVal]) -> Option<String> {
+    match (function, args) {
+        ("transfer", [ScVal::Address(_), ScVal::Address(to), amount]) => {
+            Some(format!("transfers {} to {to}", whole_number(amount)?))
+        }
+        _ => None,
+    }
+}
+
+/// One argument: a number in full, bytes in hexadecimal, anything else like a storage key.
+fn argument(v: &ScVal) -> String {
+    let text = match v {
+        ScVal::Bytes(bytes) => {
+            let hex: String = bytes.0.iter().map(|byte| format!("{byte:02x}")).collect();
+            format!("0x{hex}")
+        }
+        _ => whole_number(v).unwrap_or_else(|| value(v)),
+    };
+    cut(&text)
+}
+
+/// At most [`LONGEST`] characters, the last of them `…` when something was left out.
+fn cut(text: &str) -> String {
+    if text.chars().count() <= LONGEST {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(LONGEST - 1).collect();
+    out.push('…');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soroban_sdk::xdr::{ContractId, Hash, Int128Parts, ScAddress, ScBytes, ScString};
+
+    fn contract(byte: u8) -> ScVal {
+        ScVal::Address(ScAddress::Contract(ContractId(Hash([byte; 32]))))
+    }
+
+    fn amount(n: u64) -> ScVal {
+        ScVal::I128(Int128Parts { hi: 0, lo: n })
+    }
+
+    #[test]
+    fn short_values_are_kept_and_long_ones_cut() {
+        assert_eq!(cut("transfer"), "transfer");
+        let long = "x".repeat(40);
+        let cut_off = cut(&long);
+        assert_eq!(cut_off.chars().count(), LONGEST);
+        assert!(cut_off.ends_with('…'));
+        assert_eq!(cut(&"y".repeat(LONGEST)), "y".repeat(LONGEST));
+    }
+
+    #[test]
+    fn numbers_bytes_and_strings_read_as_written() {
+        assert_eq!(argument(&amount(100)), "100");
+        assert_eq!(
+            argument(&ScVal::Bytes(ScBytes(vec![0xab, 0x01].try_into().unwrap()))),
+            "0xab01"
+        );
+        let text = ScVal::String(ScString(
+            "a very long note that goes on".try_into().unwrap(),
+        ));
+        assert_eq!(argument(&text).chars().count(), LONGEST);
+        assert!(argument(&contract(0)).contains('…'));
+    }
+
+    #[test]
+    fn a_transfer_names_its_amount_and_whole_recipient() {
+        let to = ScAddress::Contract(ContractId(Hash([7; 32]))).to_string();
+        let args = [contract(1), contract(7), amount(1_000_000_000_000)];
+        assert_eq!(
+            transfer("transfer", &args),
+            Some(format!("transfers 1000000000000 to {to}"))
+        );
+        assert_eq!(to.len(), 56);
+    }
+
+    #[test]
+    fn other_calls_are_not_read_as_transfers() {
+        assert_eq!(
+            transfer("deposit", &[contract(1), contract(2), amount(5)]),
+            None
+        );
+        assert_eq!(transfer("transfer", &[contract(1), amount(5)]), None);
+        assert_eq!(
+            transfer("transfer", &[contract(1), contract(2), contract(3)]),
+            None
+        );
     }
 }

@@ -23,12 +23,16 @@ The program reads the ledger entries the call needs, runs the call on your machi
 stray parts there. It does not ask for a key and it cannot submit anything. The transaction needs no
 authorization entries and no signature, because the program records what would be needed.
 
+The line under a stray entry gives the arguments of its call. For a transfer it names the amount and the
+whole address of the recipient, shortened here to fit. Other values are cut after 24 characters.
+
 Without invariants it can say `DETACHED` but never `BROKEN`. Read the lines that start with
 `never written`. They name what the whole call stores and the detached part does not:
 
 ```text
 call CB4I…JYMK.deposit
   DETACHED GDDL…7R6I signs CDLZ…CYSC.transfer; anyone holding it can submit it alone
+             transfers 100 to CB4I…JYMK
              never written: CB4I…JYMK Shares(GDDL…7R6I)
                none before, 100 as intended, none after the replay
              the call the user signed for no longer works

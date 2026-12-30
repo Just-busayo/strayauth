@@ -286,10 +286,13 @@ mod tests {
         let table = crate::markdown::replay(&tx, &report);
         let row = table.lines().last().unwrap();
         assert!(row.starts_with("| ❌ | C"), "{row}");
+        // The cell where the entry starts names the amount and the whole recipient: the vault.
+        let vault = report.call.as_xdr().contract_address.to_string();
         assert!(
-            row.ends_with(
-                "transfer | goes through, and the whole call no longer works afterwards |"
-            ),
+            row.ends_with(&format!(
+                "&#46;transfer, transfers 100 to {vault} | goes through, and the whole call no longer \
+                 works afterwards |"
+            )),
             "{row}"
         );
         let json = crate::json::replay(&tx, &report);
