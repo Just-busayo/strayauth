@@ -1,0 +1,204 @@
+// Compares `strayauth replay` with Stellar testnet for contracts that other people wrote. Creates its
+// own accounts, funds them with friendbot and forgets the keys. See docs/deployments/others.md.
+//
+// For every authorization entry of every call it asks strayauth for a verdict, and then tries on
+// testnet what the verdict is about:
+//   - a tied entry: the token transfer inside it, submitted alone, which should be refused;
+//   - a stray entry: the call where the entry starts, submitted alone, first with that one entry and
+//     then together with every other entry that starts at the same call.
+// Only then is the call itself submitted, so the next call starts from a normal state.
+//
+// Usage: node others.mjs [DIR_WITH_WASM]   (default: ../../target/others)
+// Needs scripts/build-others.sh and `cargo build -p strayauth-cli` to have run first.
+import { join } from "node:path";
+import {
+  Address,
+  Contract,
+  Operation,
+  authorizeEntry,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+import {
+  NETWORK,
+  address,
+  attempt,
+  build,
+  create,
+  fromRoot,
+  fund,
+  i128,
+  predict,
+  read,
+  send,
+  server,
+  text,
+  u32,
+  u64,
+  upload,
+} from "./net.mjs";
+
+const wasmDir = process.argv[2] ?? fromRoot("target/others");
+const wasm = (name) => join(wasmDir, `${name}.wasm`);
+const UNIT = 10_000_000n; // One whole token with 7 decimals.
+
+const names = new Map(); // Address → the name used in the record.
+const keys = new Map(); // Account address → its throwaway key.
+const rows = [];
+
+function named(value, name) {
+  names.set(value, name);
+  return value;
+}
+const nameOf = (value) => names.get(value) ?? `${value.slice(0, 8)}…`;
+const scAddress = (sc) => Address.fromScAddress(sc).toString();
+
+/** Who signs an entry. */
+function authorizer(entry) {
+  const credentials = entry.credentials;
+  const found = credentials.address ?? credentials.addressV2 ?? credentials.addressWithDelegates?.addressCredentials;
+  return scAddress(found.address);
+}
+
+/** A contract call in an entry's tree, or null for a contract creation. */
+function callOf(invocation) {
+  const fn = invocation.function;
+  if (fn.type !== "sorobanAuthorizedFunctionTypeContractFn") return null;
+  const parts = fn.contractFn ?? fn.value;
+  return { contract: scAddress(parts.contractAddress), name: parts.functionName.toString(), args: parts.args };
+}
+
+/** The call where an entry starts. */
+const rootCall = (entry) => callOf(entry.rootInvocation);
+
+/** The first token transfer anywhere in an entry's tree. */
+function firstTransfer(invocation) {
+  const call = callOf(invocation);
+  if (call?.name === "transfer") return call;
+  for (const sub of invocation.subInvocations) {
+    const found = firstTransfer(sub);
+    if (found) return found;
+  }
+  return null;
+}
+
+const plain = (args) =>
+  JSON.stringify(args.map((arg) => scValToNative(arg)), (_, v) => (typeof v === "bigint" ? v.toString() : v));
+const sameCall = (a, b) => a.contract === b.contract && a.name === b.name && plain(a.args) === plain(b.args);
+const calling = (contract, name, ...args) => ({ contract, name, args });
+const invoke = (call, auth = []) =>
+  Operation.invokeContractFunction({ contract: call.contract, function: call.name, args: call.args, auth });
+
+async function balances(tokens, who) {
+  return Promise.all(tokens.map((token) => read(stranger, token, "balance", address(who))));
+}
+
+function moved(tokens, before, after) {
+  const parts = tokens
+    .map((token, i) => [nameOf(token), after[i] - before[i]])
+    .filter(([, change]) => change !== 0n)
+    .map(([name, change]) => `${change > 0n ? "+" : ""}${change} ${name}`);
+  return parts.length ? parts.join(", ") : "nothing";
+}
+
+/**
+ * Asks strayauth about `operation`, tries each entry on testnet, then submits the call.
+ * `tokens` are the balances that show what moved.
+ */
+async function examine(contract, call, tokens, inner = []) {
+  const intended = await build(invoke(call), stranger);
+  const findings = predict(intended.toXDR());
+  const simulated = await server.simulateTransaction(intended, undefined, "record_allow_nonroot");
+  if (rpc.Api.isSimulationError(simulated)) throw new Error(simulated.error);
+  const { sequence } = await server.getLatestLedger();
+  const signed = await Promise.all(
+    simulated.result.auth.map((entry) => {
+      return authorizeEntry(entry, keys.get(authorizer(entry)), sequence + 200, NETWORK);
+    }),
+  );
+  const label = `${contract}.${call.name}`;
+  console.log(`\n${label}`);
+  console.log(`  call      ${intended.toXDR()}`);
+
+  const spent = new Map(); // Entry → what used it up.
+  for (const entry of signed) {
+    const who = authorizer(entry);
+    const root = rootCall(entry);
+    const finding = findings.find(
+      (f) => f.authorizer === who && f.root?.contract === root.contract && f.root?.function === root.name,
+    );
+    const predicted = finding ? finding.verdict : "missing";
+    const row = { label, who: nameOf(who), root: `${nameOf(root.contract)}.${root.name}`, predicted };
+    row.reason = finding?.reason ?? null;
+    const tries = [];
+    if (predicted === "tied") {
+      const transfer = firstTransfer(entry.rootInvocation);
+      if (transfer) tries.push([`the transfer alone`, invoke(transfer, [entry])]);
+    } else {
+      // The entry holds the arguments the contract authorized, which are not always the ones it
+      // was called with (`require_auth_for_args`). Try both when they differ.
+      const real = inner.find((c) => c.contract === root.contract && c.name === root.name) ?? root;
+      if (!sameCall(real, root)) tries.push([`${row.root} with the arguments in the entry`, invoke(root, [entry])]);
+      tries.push([`${row.root} with this entry only`, invoke(real, [entry])]);
+      const together = signed.filter((other) => {
+        const r = rootCall(other);
+        return r.contract === root.contract && r.name === root.name;
+      });
+      if (together.length > 1) {
+        tries.push([`${row.root} with all ${together.length} entries`, invoke(real, together), together]);
+      }
+    }
+    row.tries = [];
+    if (spent.has(entry)) {
+      row.tries.push(spent.get(entry));
+      tries.length = 0;
+    }
+    for (const [what, op, together = [entry]] of tries) {
+      const before = await balances(tokens, who);
+      const result = await attempt(op, stranger);
+      const after = await balances(tokens, who);
+      row.tries.push({ what, ...result, moved: moved(tokens, before, after) });
+      if (result.accepted) {
+        // These nonces are spent; nothing more can be tried with these entries.
+        for (const other of together) spent.set(other, { what: `used up with ${row.who}'s entry`, ...result, moved: "see above" });
+        break;
+      }
+    }
+    console.log(`  ${row.who} signed ${row.root}: predicted ${predicted}${row.reason ? ` (${row.reason})` : ""}`);
+    for (const t of row.tries) {
+      const outcome = t.accepted ? `accepted, https://stellar.expert/explorer/testnet/tx/${t.hash}` : `refused: ${t.why}`;
+      console.log(`    ${t.what}: ${outcome}; moved ${t.moved}`);
+    }
+    rows.push(row);
+  }
+
+  const users = [...new Set(signed.map(authorizer))];
+  const before = await Promise.all(users.map((who) => balances(tokens, who)));
+  const afterwards = await attempt(invoke(call, signed), stranger);
+  const after = await Promise.all(users.map((who) => balances(tokens, who)));
+  const changes = users.map((who, i) => `${nameOf(who)} ${moved(tokens, before[i], after[i])}`).join("; ");
+  const outcome = afterwards.accepted ? `accepted (${afterwards.hash})` : `refused: ${afterwards.why}`;
+  console.log(`  the call itself afterwards: ${outcome}; moved ${changes}`);
+  for (const row of rows.filter((r) => r.label === label)) row.callAfterwards = afterwards.accepted;
+}
+
+// Accounts and tokens. The stranger deploys everything, is the admin of both test tokens, and
+// submits every transaction. The users only ever sign authorization entries.
+console.log("Funding three throwaway testnet accounts");
+const [stranger, userA, userB] = await Promise.all([fund(), fund(), fund()]);
+named(stranger.publicKey(), "stranger");
+for (const [key, name] of [[userA, "user A"], [userB, "user B"]]) {
+  keys.set(named(key.publicKey(), name), key);
+}
+
+const tokenHash = await upload(wasm("soroban_token_contract"), stranger);
+const token = async (name, symbol) =>
+  named(await create(tokenHash, stranger, [address(stranger), u32(7), text(name), text(symbol)]), symbol);
+const tka = await token("Token A", "TKA");
+const tkb = await token("Token B", "TKB");
+for (const t of [tka, tkb]) {
+  for (const user of [userA, userB]) await send(new Contract(t).call("mint", address(user), i128(10_000n * UNIT)), stranger);
+}
+console.log(`  TKA ${tka}\n  TKB ${tkb}`);
