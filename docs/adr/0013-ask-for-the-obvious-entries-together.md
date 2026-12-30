@@ -1,4 +1,4 @@
-# 12. Ask for the obvious entries together
+# 13. Ask for the obvious entries together
 
 Status: accepted, 2026-12-30
 

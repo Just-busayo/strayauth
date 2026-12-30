@@ -8,12 +8,16 @@ can appear without a new version, so ignore fields you do not know.
 ```json
 {
   "version": 1,
-  "call": { "contract": "CB4I…", "function": "deposit" },
+  "call": { "contract": "CB4I…", "function": "deposit", "args": ["AAAAEgAAAAAAAAAA…", "AAAACgAAAAAAAAAA…"] },
   "source": "GBTC…",
   "findings": [
     {
       "authorizer": "GDDL…",
-      "root": { "contract": "CDLZ…", "function": "transfer" },
+      "root": {
+        "contract": "CDLZ…",
+        "function": "transfer",
+        "args": ["AAAAEgAAAAAAAAAA…", "AAAAEgAAAAHi7j…", "AAAACgAAAAAAAAAA…"]
+      },
       "verdict": "detached",
       "reason": null,
       "after": [],
@@ -32,11 +36,12 @@ can appear without a new version, so ignore fields you do not know.
 }
 ```
 
-Addresses are printed in full. They are shortened here to fit.
+Addresses and `args` are printed in full. They are shortened here to fit.
 
 | Field | Meaning |
 | --- | --- |
 | `root` | Where the entry starts. `null` for a contract creation. |
+| `root.args` | The arguments of that call, each one an `ScVal` in base64 XDR, in order. `call` has them too. |
 | `verdict` | `tied`, `covered`, `refused`, `detached`, `broken` or `skipped`. See [Concepts](../concepts.md#verdicts). |
 | `reason` | Why it was refused or skipped, or the broken invariants. Otherwise `null`. |
 | `after` | Positions in `findings` of stray entries that had to be submitted first. |

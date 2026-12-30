@@ -18,7 +18,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
-use strayauth::{Probe, ProbeError, Report};
+use strayauth::{LedgerSnapshot, Probe, ProbeError, Report};
 
 /// The check could not be done.
 #[derive(Debug, PartialEq, Eq)]
@@ -204,6 +204,33 @@ pub fn run(
     Err(ReplayError::Changing)
 }
 
+/// Probe the call in `tx` against a ledger saved in a file, such as one that `stellar snapshot create`
+/// writes. Nothing is read over the network, so the same file always gives the same report, also after
+/// the ledger is gone from every server.
+pub fn run_on_file(
+    ledger: LedgerSnapshot,
+    tx: &ContractTx,
+    later: u32,
+    assume_signed: &[ScAddress],
+) -> Result<Report, ReplayError> {
+    // The same check as over RPC. The host would stop with a panic instead of an error.
+    let supported = Env::default().ledger().get().protocol_version;
+    if ledger.protocol_version > supported {
+        return Err(ReplayError::Protocol {
+            network: ledger.protocol_version,
+            supported,
+        });
+    }
+    let call = tx.call.clone();
+    let mut probe = Probe::new(Env::clone, move |_, _| call.clone())
+        .on_ledger(ledger)
+        .later(later);
+    for wallet in assume_signed {
+        probe = probe.assume_signed_by(move |env| address(env, wallet));
+    }
+    probe.run().map_err(ReplayError::Probe)
+}
+
 /// One run with a new copy of the ledger. `None` if the copy is not the state of one ledger.
 fn attempt<T: Transport + 'static>(
     rpc: &Rc<T>,
@@ -294,6 +321,21 @@ mod tests {
     use std::cell::Cell;
     use strayauth::{Call, Kind, LedgerSnapshot, Verdict};
 
+    #[test]
+    fn a_ledger_file_gives_the_same_report_as_rpc() {
+        let (server, tx) = server(u32::MAX);
+        let ledger = server.ledger.borrow().clone();
+        let from_file = run_on_file(ledger, &tx, 0, &[]).unwrap();
+        let over_rpc = run(server, &tx, 0, &[]).unwrap();
+        assert_eq!(from_file.findings.len(), 1);
+        assert_eq!(from_file.findings[0].verdict, over_rpc.findings[0].verdict);
+        assert_eq!(
+            from_file.findings[0].differences,
+            over_rpc.findings[0].differences
+        );
+        assert_eq!(from_file.to_string(), over_rpc.to_string());
+    }
+
     /// What happens on the network after an answer about these keys.
     type Event = Box<dyn Fn(&[LedgerKey], &mut LedgerSnapshot)>;
 
@@ -375,10 +417,13 @@ mod tests {
         let table = crate::markdown::replay(&tx, &report);
         let row = table.lines().last().unwrap();
         assert!(row.starts_with("| ❌ | C"), "{row}");
+        // The cell where the entry starts names the amount and the whole recipient: the vault.
+        let vault = report.call.as_xdr().contract_address.to_string();
         assert!(
-            row.ends_with(
-                "transfer | goes through, and the whole call no longer works afterwards |"
-            ),
+            row.ends_with(&format!(
+                "&#46;transfer, transfers 100 to {vault} | goes through, and the whole call no longer \
+                 works afterwards |"
+            )),
             "{row}"
         );
         let json = crate::json::replay(&tx, &report);
@@ -632,5 +677,40 @@ mod tests {
         let report = run(server, &tx, 0, &[]).unwrap();
         tx.source = report.findings[0].entry.authorizer.clone();
         assert!(text(&tx, &report).contains("note:"));
+    }
+}
+
+#[cfg(test)]
+mod file_tests {
+    use super::{ledger::saved, *};
+    use crate::tx::{
+        decode,
+        tests::{envelope, invoke},
+    };
+    use soroban_sdk::testutils::Address as _;
+    use strayauth::Verdict;
+
+    fn deposit() -> (LedgerSnapshot, ContractTx) {
+        let saved = saved(Address::generate);
+        let call = saved.deposit.as_xdr().clone();
+        let tx = decode(&envelope(1, None, invoke(call, vec![]))).unwrap();
+        (saved.ledger, tx)
+    }
+
+    #[test]
+    fn a_file_finds_the_stray_transfer() {
+        let (ledger, tx) = deposit();
+        let report = run_on_file(ledger, &tx, 0, &[]).unwrap();
+        assert_eq!(report.findings.len(), 1);
+        assert_eq!(report.findings[0].verdict, Verdict::Detached);
+        assert_eq!(report.findings[0].call_still_works, Some(false));
+    }
+
+    #[test]
+    fn a_newer_protocol_in_the_file_is_an_error() {
+        let (mut ledger, tx) = deposit();
+        ledger.protocol_version += 1;
+        let error = run_on_file(ledger, &tx, 0, &[]).unwrap_err();
+        assert!(matches!(error, ReplayError::Protocol { .. }), "{error}");
     }
 }

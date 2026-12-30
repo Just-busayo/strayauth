@@ -51,6 +51,7 @@ except XDR.
 | `crates/strayauth-cli/src/rpc.rs` | Three read-only RPC methods behind a trait that tests replace. |
 | `crates/strayauth-cli/src/replay.rs` | Fetches the entries that the transaction names together and all others on demand, remembers failures, and starts again if an entry changed. |
 | `crates/strayauth-cli/src/json.rs` | The machine-readable report. |
+| `crates/strayauth-cli/src/github.rs` | Findings as GitHub annotations, with everything from outside escaped. |
 
 ## Signatures in a replay
 
