@@ -54,5 +54,8 @@ cargo test -p strayauth a_stray_creation_is_skipped
     `connection_errors_do_not_leak_the_url` in [`rpc.rs`](../crates/strayauth-cli/src/rpc.rs)
 14. **Names inside a transaction cannot add anything to a Markdown report.**
     `names_from_a_transaction_stay_in_their_cell` in [`markdown.rs`](../crates/strayauth-cli/src/markdown.rs)
+15. **Names and errors cannot give GitHub a command through `--format github`** (not released yet).
+    `a_line_break_in_a_name_or_an_error_does_not_begin_another_command` in
+    [`github.rs`](../crates/strayauth-cli/src/github.rs)
 
 CI runs these tests on Linux and Windows for every pull request.

@@ -33,7 +33,7 @@ has promised it. The [milestones](https://github.com/standing-order-labs/strayau
 - Transactions read from a file ([#10](https://github.com/standing-order-labs/strayauth/issues/10)) (done, not released yet).
 - Reports that show the arguments of a stray call ([#45](https://github.com/standing-order-labs/strayauth/issues/45)) and mark accepted findings ([#44](https://github.com/standing-order-labs/strayauth/issues/44)).
 - A release on crates.io (idea).
-- A ready-made GitHub Actions step for contract repositories ([#50](https://github.com/standing-order-labs/strayauth/issues/50)).
+- A ready-made GitHub Actions step for contract repositories ([#50](https://github.com/standing-order-labs/strayauth/issues/50)) (done, not released yet).
 - A comparison of replays with testnet for contracts that other people wrote ([#54](https://github.com/standing-order-labs/strayauth/issues/54)).
 
 ## Not planned

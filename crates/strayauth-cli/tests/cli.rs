@@ -107,6 +107,26 @@ fn markdown_output_is_a_table() {
     );
 }
 
+#[test]
+fn github_output_is_one_annotation_for_an_exposed_entry_and_nothing_for_others() {
+    let output = strayauth(&["--format", "github", "entries"], STRAY);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(
+        text.starts_with("::error title=Stray authorization::"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(".transfer; can be submitted without the call\n"),
+        "{text}"
+    );
+
+    let output = strayauth(&["--format", "github", "entries"], TIED);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(stdout(&output), "");
+}
+
 /// Write `bytes` to a file of this name in a directory that only tests use.
 fn file(name: &str, bytes: &[u8]) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);

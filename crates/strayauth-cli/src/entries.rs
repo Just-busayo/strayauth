@@ -104,21 +104,23 @@ mod tests {
         tests::{args, envelope, invoke},
     };
     use soroban_sdk::xdr::{
-        ScVal, SorobanAddressCredentials, SorobanAuthorizedFunction, SorobanAuthorizedInvocation,
-        VecM,
+        ScVal, SorobanAddressCredentials, SorobanAddressCredentialsWithDelegates,
+        SorobanAuthorizedFunction, SorobanAuthorizedInvocation, VecM,
     };
 
-    fn attached(function: &str, by_source: bool) -> Vec<Attached> {
-        let credentials = if by_source {
-            SorobanCredentials::SourceAccount
-        } else {
-            SorobanCredentials::Address(SorobanAddressCredentials {
-                address: args(5, "x").contract_address,
-                nonce: 1,
-                signature_expiration_ledger: 1,
-                signature: ScVal::Void,
-            })
-        };
+    fn address_credentials() -> SorobanAddressCredentials {
+        SorobanAddressCredentials {
+            address: args(5, "x").contract_address,
+            nonce: 1,
+            signature_expiration_ledger: 1,
+            signature: ScVal::Void,
+        }
+    }
+
+    fn attached_with(
+        credentials: SorobanCredentials,
+        function: &str,
+    ) -> (ContractTx, Vec<Attached>) {
         let entry = SorobanAuthorizationEntry {
             credentials,
             root_invocation: SorobanAuthorizedInvocation {
@@ -127,7 +129,37 @@ mod tests {
             },
         };
         let text = envelope(1, None, invoke(args(9, "deposit"), vec![entry]));
-        classify(&decode(&text).unwrap())
+        let tx = decode(&text).unwrap();
+        let found = classify(&tx);
+        (tx, found)
+    }
+
+    fn attached(function: &str, by_source: bool) -> Vec<Attached> {
+        let credentials = if by_source {
+            SorobanCredentials::SourceAccount
+        } else {
+            SorobanCredentials::Address(address_credentials())
+        };
+        attached_with(credentials, function).1
+    }
+
+    fn assert_address_report(credentials: SorobanCredentials, function: &str, tied: bool) {
+        let (tx, found) = attached_with(credentials, function);
+        let report = text(&tx, &found);
+        let signer = address_credentials().address.to_string();
+        assert!(report.contains(&format!("{signer} signs")), "{report}");
+        assert!(report.contains("usable until ledger 1"), "{report}");
+        if tied {
+            assert!(
+                report.contains("ok     starts at the call itself"),
+                "{report}"
+            );
+        } else {
+            assert!(
+                report.contains("STRAY  can be submitted without the call"),
+                "{report}"
+            );
+        }
     }
 
     #[test]
@@ -148,5 +180,30 @@ mod tests {
         assert_eq!(found[0].tie, Tie::Stray);
         assert!(!found[0].is_exposed());
         assert_eq!(found[0].expires, None);
+    }
+
+    #[test]
+    fn an_address_v2_entry_reports_its_signer_and_expiration() {
+        for (function, tied) in [("transfer", false), ("deposit", true)] {
+            assert_address_report(
+                SorobanCredentials::AddressV2(address_credentials()),
+                function,
+                tied,
+            );
+        }
+    }
+
+    #[test]
+    fn an_address_with_delegates_entry_reports_its_signer_and_expiration() {
+        for (function, tied) in [("transfer", false), ("deposit", true)] {
+            assert_address_report(
+                SorobanCredentials::AddressWithDelegates(SorobanAddressCredentialsWithDelegates {
+                    address_credentials: address_credentials(),
+                    delegates: VecM::default(),
+                }),
+                function,
+                tied,
+            );
+        }
     }
 }

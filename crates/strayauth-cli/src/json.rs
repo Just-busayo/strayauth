@@ -2,7 +2,7 @@
 
 use crate::{entries::Attached, tx::ContractTx};
 use serde_json::{json, Value};
-use soroban_sdk::xdr::ScAddress;
+use soroban_sdk::xdr::{Limits, ScAddress, WriteXdr};
 use strayauth::{Call, Difference, Finding, Kind, Report, Tie, Verdict};
 
 /// Raised when a field is removed or changes meaning. Adding a field does not raise it.
@@ -13,7 +13,15 @@ fn address(address: &ScAddress) -> String {
 }
 
 fn call(call: &Call) -> Value {
-    json!({ "contract": address(&call.as_xdr().contract_address), "function": call.function() })
+    let args = call.as_xdr().args.iter().map(|arg| {
+        arg.to_xdr_base64(Limits::none())
+            .expect("a value read from XDR can be written again")
+    });
+    json!({
+        "contract": address(&call.as_xdr().contract_address),
+        "function": call.function(),
+        "args": args.collect::<Vec<_>>(),
+    })
 }
 
 /// The report of `strayauth replay`.

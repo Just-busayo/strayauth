@@ -3,6 +3,7 @@
 //! Exit codes: 0 nothing found, 1 something found, 2 the check could not be done.
 
 mod entries;
+mod github;
 mod json;
 mod markdown;
 mod replay;
@@ -35,6 +36,8 @@ enum Format {
     Json,
     /// A table for a pull request or a CI job summary.
     Markdown,
+    /// One GitHub annotation for each finding that affects the exit code, and nothing else.
+    Github,
 }
 
 /// Where the transaction comes from. Both commands take the same options.
@@ -60,9 +63,13 @@ enum Command {
     /// Reads ledger entries over RPC and runs everything on this machine. Nothing is signed with
     /// a real key and nothing is submitted.
     Replay {
-        /// A Stellar RPC server, for example https://soroban-testnet.stellar.org
-        #[arg(long, env = "STELLAR_RPC_URL", hide_env_values = true)]
-        rpc_url: String,
+        /// A Stellar RPC server, for example https://soroban-testnet.stellar.org. When neither this
+        /// nor --ledger-file is given, it is read from STELLAR_RPC_URL.
+        #[arg(long, value_name = "URL", conflicts_with = "ledger_file")]
+        rpc_url: Option<String>,
+        /// A ledger saved by `stellar snapshot create`, to replay from without a network.
+        #[arg(long, value_name = "PATH")]
+        ledger_file: Option<PathBuf>,
         #[command(flatten)]
         source: Source,
         /// Submit detached parts this many ledgers from now instead of at once.
@@ -86,11 +93,14 @@ fn contract(text: &str) -> Result<ScAddress, String> {
 }
 
 fn main() -> ExitCode {
-    match run(Args::parse()) {
+    let args = Args::parse();
+    let github = matches!(args.format, Format::Github);
+    match run(args) {
         Ok(false) => ExitCode::SUCCESS,
         Ok(true) => ExitCode::from(1),
         Err(why) => {
-            eprintln!("error: {why}");
+            let why = why.to_string();
+            eprintln!("error: {}", if github { github::plain(&why) } else { why });
             ExitCode::from(2)
         }
     }
@@ -119,24 +129,33 @@ fn run(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
                 Format::Text => print!("{}", entries::text(&tx, &attached)),
                 Format::Json => println!("{:#}", json::entries(&tx, &attached)),
                 Format::Markdown => print!("{}", markdown::entries(&tx, &attached)),
+                Format::Github => print!("{}", github::entries(&attached)),
             }
             Ok(attached.iter().any(entries::Attached::is_exposed))
         }
         Command::Replay {
             rpc_url,
+            ledger_file,
             source,
             later,
             allow,
             assume_signed,
         } => {
+            let ledger = ledger(rpc_url, ledger_file)?;
             let tx = tx::decode(&input(source)?)?;
-            let report = replay::run(rpc::Http::new(&rpc_url), &tx, later, &assume_signed)?;
+            let report = match ledger {
+                Ledger::File(snapshot) => {
+                    replay::run_on_file(*snapshot, &tx, later, &assume_signed)?
+                }
+                Ledger::Rpc(url) => replay::run(rpc::Http::new(&url), &tx, later, &assume_signed)?,
+            };
+            let allow: Vec<&str> = allow.iter().map(String::as_str).collect();
             match args.format {
                 Format::Text => print!("{}", replay::text(&tx, &report)),
                 Format::Json => println!("{:#}", json::replay(&tx, &report)),
                 Format::Markdown => print!("{}", markdown::replay(&tx, &report)),
+                Format::Github => print!("{}", github::replay(&report, &allow)),
             }
-            let allow: Vec<&str> = allow.iter().map(String::as_str).collect();
             for name in unmatched(&allow, &report) {
                 eprintln!("warning: --allow {name} matched no detached part");
             }
@@ -147,6 +166,38 @@ fn run(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
             Ok(found)
         }
     }
+}
+
+/// Where `strayauth replay` reads the ledger.
+enum Ledger {
+    File(Box<strayauth::LedgerSnapshot>),
+    Rpc(String),
+}
+
+/// A file wins over the setting `STELLAR_RPC_URL`, which may be set for other programs. Clap refuses
+/// `--rpc-url` together with `--ledger-file`, which is why the setting is not read by clap.
+fn ledger(rpc_url: Option<String>, file: Option<PathBuf>) -> Result<Ledger, String> {
+    if let Some(path) = file {
+        return Ok(Ledger::File(Box::new(snapshot(&path)?)));
+    }
+    let url = rpc_url.or_else(|| std::env::var("STELLAR_RPC_URL").ok());
+    match url.filter(|url| !url.is_empty()) {
+        Some(url) => Ok(Ledger::Rpc(url)),
+        None => Err("pass --rpc-url or --ledger-file, or set STELLAR_RPC_URL".to_string()),
+    }
+}
+
+/// Read a ledger that `stellar snapshot create` wrote. A file that is missing, or is not such a ledger,
+/// is an error with the path in it, never a panic.
+fn snapshot(path: &Path) -> Result<strayauth::LedgerSnapshot, String> {
+    let file = std::fs::File::open(path)
+        .map_err(|why| format!("cannot read {}: {why}", path.display()))?;
+    strayauth::LedgerSnapshot::read(std::io::BufReader::new(file)).map_err(|why| {
+        format!(
+            "cannot read {} as a ledger saved by `stellar snapshot create`: {why}",
+            path.display()
+        )
+    })
 }
 
 fn input(source: Source) -> Result<String, Box<dyn std::error::Error>> {
