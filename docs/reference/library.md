@@ -26,6 +26,7 @@ A repeatable scenario. All methods return the probe, so they chain.
 | `later(ledgers)` | Replay after this many ledgers. If the host cannot work with a delay that long, `run` returns `ProbeError::DelayTooLong`. |
 | `submitted_by(who)` | Name the person who submits the transaction. Their entries are `Covered`. |
 | `assume_signed_by(who)` | Take the approval of a deployed contract, such as a smart wallet, for granted. |
+| `max_orders(replays)` | How many replays one entry that is refused alone may use to try the stray entries before it in other combinations and orders. Default 64. When it is used up, the entry is `Skipped(TooManyOrders)`. |
 | `on_ledger(snapshot)` | Start from saved ledger state. |
 | `on_source(source, info)` | Start from entries that are looked up on demand. |
 | `run()` | Record, confirm, replay. Returns a `Report`. |

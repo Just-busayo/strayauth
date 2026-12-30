@@ -106,7 +106,11 @@ pub struct Probe<'a, S> {
     ledger: Option<Ledger>,
     submitter: Option<Who<'a, S>>,
     assumed: std::vec::Vec<Who<'a, S>>,
+    max_orders: usize,
 }
+
+/// How many replays a probe spends at most on one entry that is refused alone.
+const MAX_ORDERS: usize = 64;
 
 impl Baseline {
     /// Stray entries recorded before `position`, in the order the call needed them.
@@ -177,6 +181,7 @@ impl<'a, S> Probe<'a, S> {
             ledger: None,
             submitter: None,
             assumed: std::vec::Vec::new(),
+            max_orders: MAX_ORDERS,
         }
     }
 
@@ -240,6 +245,16 @@ impl<'a, S> Probe<'a, S> {
     /// A delay that the host cannot work with ends in [`ProbeError::DelayTooLong`].
     pub fn later(mut self, ledgers: u32) -> Self {
         self.delay = ledgers;
+        self
+    }
+
+    /// How many replays may be spent on one entry that is refused alone. Each tries the stray entries
+    /// before it in another combination or order, the shortest first. The default is 64.
+    ///
+    /// An entry for which the limit is reached before every order was tried is
+    /// [`Skip::TooManyOrders`]: another order might have worked.
+    pub fn max_orders(mut self, replays: usize) -> Self {
+        self.max_orders = replays;
         self
     }
 
@@ -313,24 +328,58 @@ impl<'a, S> Probe<'a, S> {
             _ if submits => without_replay(Verdict::Covered),
             (Tie::Stray, Some(root)) => match self.replay(base, position, &root, &[])? {
                 Ok(finding) => finding,
-                Err(Verdict::Refused(why)) => {
-                    // Refused alone, but an earlier stray entry may be what it was waiting for.
-                    let earlier = base.strays_before(position);
-                    let retry = match earlier.is_empty() {
-                        true => Err(Verdict::Refused(why.clone())),
-                        false => self.replay(base, position, &root, &earlier)?,
-                    };
-                    retry.unwrap_or_else(|verdict| match verdict {
-                        Verdict::Skipped(_) => without_replay(verdict),
-                        _ => without_replay(Verdict::Refused(why)),
-                    })
-                }
+                // Refused alone, but earlier stray entries may be what it was waiting for.
+                Err(Verdict::Refused(why)) => self
+                    .after_earlier(base, position, &root, why)?
+                    .unwrap_or_else(&without_replay),
                 Err(verdict) => without_replay(verdict),
             },
             (Tie::Creation, _) | (Tie::Stray, None) => {
                 without_replay(Verdict::Skipped(Skip::Creation))
             }
         })
+    }
+
+    /// Try `root` after the stray entries before it: every combination of them, the shortest first,
+    /// and each in every order, until one works or `max_orders` replays were made. So the first that
+    /// works is the shortest, and that is what `after` names. A call that fails on the way is left
+    /// out, which makes that try the same as a shorter one.
+    fn after_earlier(
+        &self,
+        base: &Baseline,
+        position: usize,
+        root: &Call,
+        why: String,
+    ) -> Result<Result<Finding, Verdict>, ProbeError> {
+        let earlier = base.strays_before(position);
+        let mut tried = 0;
+        let mut outcome = Err(Verdict::Refused(why));
+        let mut attempt = |order: &[usize]| -> Result<bool, ProbeError> {
+            if tried == self.max_orders {
+                outcome = Err(Verdict::Skipped(Skip::TooManyOrders(tried)));
+                return Ok(true);
+            }
+            tried += 1;
+            let calls: std::vec::Vec<_> = order.iter().map(|&i| earlier[i].clone()).collect();
+            match self.replay(base, position, root, &calls)? {
+                Err(Verdict::Refused(_)) => Ok(false),
+                found => {
+                    outcome = found;
+                    Ok(true)
+                }
+            }
+        };
+        for length in 1..=earlier.len() {
+            if orders(
+                earlier.len(),
+                length,
+                &mut std::vec::Vec::new(),
+                &mut attempt,
+            )? {
+                break;
+            }
+        }
+        Ok(outcome)
     }
 
     /// Submit `root` alone, holding only the signature on the entry at `position`. The inner error
@@ -625,11 +674,76 @@ fn attempt(env: &Env, call: &Call) -> Result<ScVal, String> {
     }
 }
 
+/// Calls `visit` with every order of `length` different numbers below `count`, in lexicographic order,
+/// until it returns true. Returns whether it did. Nothing is collected, because there can be millions.
+fn orders<E>(
+    count: usize,
+    length: usize,
+    prefix: &mut std::vec::Vec<usize>,
+    visit: &mut impl FnMut(&[usize]) -> Result<bool, E>,
+) -> Result<bool, E> {
+    if prefix.len() == length {
+        return visit(prefix);
+    }
+    for next in 0..count {
+        if prefix.contains(&next) {
+            continue;
+        }
+        prefix.push(next);
+        let stop = orders(count, length, prefix, visit)?;
+        prefix.pop();
+        if stop {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Short form of an address for reports: the first and last four characters.
 pub(crate) fn short(address: &ScAddress) -> String {
     let full = address.to_string();
     match (full.get(..4), full.get(full.len().saturating_sub(4)..)) {
         (Some(head), Some(tail)) if full.len() > 8 => format!("{head}…{tail}"),
         _ => full,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::orders;
+
+    fn all(count: usize, length: usize) -> std::vec::Vec<std::vec::Vec<usize>> {
+        let mut seen = std::vec::Vec::new();
+        let mut visit = |order: &[usize]| -> Result<bool, ()> {
+            seen.push(order.to_vec());
+            Ok(false)
+        };
+        assert_eq!(
+            orders(count, length, &mut std::vec::Vec::new(), &mut visit),
+            Ok(false)
+        );
+        seen
+    }
+
+    #[test]
+    fn every_order_of_two_out_of_three() {
+        assert_eq!(all(3, 2), [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]]);
+        assert_eq!(all(3, 1), [[0], [1], [2]]);
+        assert_eq!(all(3, 3).len(), 6);
+        assert_eq!(all(0, 1), std::vec::Vec::<std::vec::Vec<usize>>::new());
+    }
+
+    #[test]
+    fn the_search_stops_when_asked() {
+        let mut seen = 0;
+        let mut visit = |order: &[usize]| -> Result<bool, ()> {
+            seen += 1;
+            Ok(order == [1, 0])
+        };
+        assert_eq!(
+            orders(3, 2, &mut std::vec::Vec::new(), &mut visit),
+            Ok(true)
+        );
+        assert_eq!(seen, 3);
     }
 }

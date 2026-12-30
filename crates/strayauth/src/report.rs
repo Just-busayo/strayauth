@@ -32,6 +32,9 @@ pub enum Skip {
     /// The inner call went through, and then the code of this invariant or watched number panicked.
     /// Nobody knows what the replay did to it.
     Panicked(String),
+    /// The entry was refused alone, and this many orders of the stray entries before it were tried
+    /// without trying them all. See [`Probe::max_orders`](crate::Probe::max_orders).
+    TooManyOrders(usize),
 }
 
 impl std::fmt::Display for Skip {
@@ -43,6 +46,11 @@ impl std::fmt::Display for Skip {
             Self::Panicked(name) => write!(
                 f,
                 "the code of the invariant or watched number `{name}` panicked after the replay"
+            ),
+            Self::TooManyOrders(tried) => write!(
+                f,
+                "refused alone, and still refused after {tried} orders of the earlier stray entries, \
+                 the limit. Others were not tried; raise it with `max_orders`"
             ),
         }
     }

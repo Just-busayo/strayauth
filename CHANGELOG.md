@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - `Skip` has a new case, `Panicked`, and is not `Copy` any more, because it holds the name. Code that matches
   every case of `Skip` or `ProbeError` has to add the new ones.
 - `strayauth` RPC errors now explain when a server does not return JSON or JSON-RPC (for example, a Horizon URL instead of a Stellar RPC server) without printing the URL ([#41](https://github.com/standing-order-labs/strayauth/issues/41)).
+- An entry that is refused alone is tried after every combination and order of the stray entries before it,
+  shortest first, up to `Probe::max_orders` replays. Before, only the order in which they were recorded was
+  tried. `Skip` has a new case, `TooManyOrders`, for an entry that reaches the limit. Code that matches every
+  case has to add it ([#31](https://github.com/standing-order-labs/strayauth/issues/31)).
 - `ProbeError` has a new case, `DelayTooLong`. Code that matches every case has to add it.
 
 ### Fixed
