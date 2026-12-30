@@ -53,6 +53,10 @@ A repeatable scenario. All methods return the probe, so they chain.
 | `differences` | Ledger entries that end up differently. `numbers` holds the values before, as intended and after the replay, if they are whole numbers. |
 | `call_still_works` | Whether the user's own call works after the replay. |
 
+| Method of `Finding` | Returns |
+| --- | --- |
+| `watched_number(name)` | The watched number with this name, or `None`. The first one if two have the same name. |
+
 ## Stability
 
 Before 1.0, a minor version can change this interface. The [changelog](../../CHANGELOG.md) lists each
