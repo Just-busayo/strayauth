@@ -1,12 +1,13 @@
 # Command line reference
 
-`strayauth [--format text|json|markdown] <COMMAND>`
+`strayauth [--format text|json|markdown|github] <COMMAND>`
 
 | Global option | Meaning |
 | --- | --- |
 | `--format text` | A report for people. The default. |
 | `--format json` | A report for programs. See [the format](json.md). |
 | `--format markdown` | A table for a pull request or a CI job summary. |
+| `--format github` | One GitHub annotation for each finding that affects the exit code, and nothing for the others. See [Continuous integration](../guides/continuous-integration.md#annotations-on-a-pull-request). |
 
 ## `strayauth entries`
 

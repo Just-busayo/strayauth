@@ -73,6 +73,23 @@ jobs:
 To see the result on the job's page, add `--format markdown` and append the output to
 `$GITHUB_STEP_SUMMARY`. The exit code stays the same.
 
+## Annotations on a pull request
+
+With `--format github`, each finding becomes an annotation, and GitHub shows it on the pull request itself:
+
+```yaml
+      - run: strayauth --format github replay --rpc-url "$RPC_URL" --allow claim < tx.txt
+        env:
+          RPC_URL: ${{ secrets.RPC_URL }}
+```
+
+There is one for each finding that affects the exit code: a part that can be submitted alone, and an entry that
+could not be checked. What `--allow` accepts gets none, and neither does an entry in order. If there is nothing to
+report, the output is empty. An error that ends the check, such as network trouble, is in the log as before.
+
+The annotations belong to the job and not to a line of code. A pull request from a fork gets no secrets, so use an
+address without a key there.
+
 ## Accepting a finding
 
 When a function is meant to come apart, name it. Then the job still fails on anything new:

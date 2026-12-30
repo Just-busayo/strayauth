@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `--format github` prints one GitHub annotation for each finding that affects the exit code, so that it shows on
+  the pull request
+  ([#27](https://github.com/standing-order-labs/strayauth/issues/27)).
 - An Action for GitHub, which installs a release, checks its checksum, runs `strayauth` and writes the result to the
   job summary
   ([#50](https://github.com/standing-order-labs/strayauth/issues/50)).
