@@ -10,7 +10,46 @@ fail. If it still passes, the probe does not make the call you think it does.
 ## A deployed contract
 
 Check the transactions your app builds, on a schedule or before a release. Build each one without
-signing it, and give it to `strayauth replay`:
+signing it, and give it to the Action in this repository. It downloads a release for Linux or Windows, checks its
+checksum, runs `strayauth replay` and writes the result to the job summary:
+
+```yaml
+name: Stray authorizations
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./build-deposit-transaction.sh > tx.txt
+      # Replace COMMIT with the full hash of a commit of strayauth that you have looked at.
+      - uses: standing-order-labs/strayauth@COMMIT
+        with:
+          version: 0.1.1
+          transaction: tx.txt
+          rpc-url: ${{ secrets.RPC_URL }}
+```
+
+`build-deposit-transaction.sh` stands for whatever your app uses to build one. It must not sign.
+
+| Input | Meaning |
+| --- | --- |
+| `version` | The release to use. Required, and without a default, so that a new one cannot change your results unnoticed. |
+| `transaction` | The path of a UTF-8 file that holds the transaction. Required. |
+| `command` | `replay`, the default, or `entries`, which works offline. |
+| `rpc-url` | A Stellar RPC server. `replay` needs it. |
+| `options` | More [options](../reference/cli.md) of the command, one argument per line. They never go through a shell. |
+
+The step fails exactly when the program does: with exit code 1 on a finding, and with 2 when the check could not be
+done. Treat both as a failure. When a server is unreliable, repeat the step instead of ignoring code 2.
+[`try-the-action.yml`](../../.github/workflows/try-the-action.yml) runs it in this repository. There are releases for
+Linux and Windows; on macOS, install from source as below.
+
+### From source
 
 ```yaml
 name: Stray authorizations
@@ -31,12 +70,6 @@ jobs:
           RPC_URL: ${{ secrets.RPC_URL }}
 ```
 
-`build-deposit-transaction.sh` stands for whatever your app uses to build one. It must not sign.
-
-The job fails with exit code 1 on a finding, and with 2 when the check could not be done. Treat both
-as a failure. When a server is unreliable, repeat the step instead of ignoring code 2.
-
-
 To see the result on the job's page, add `--format markdown` and append the output to
 `$GITHUB_STEP_SUMMARY`. The exit code stays the same.
 
@@ -45,6 +78,7 @@ To see the result on the job's page, add `--format markdown` and append the outp
 When a function is meant to come apart, name it. Then the job still fails on anything new:
 
 - in a test, `assert_no_stray_auth_except(&["claim"])`;
-- on the command line, `--allow claim`.
+- on the command line, `--allow claim`;
+- in the Action, `--allow` and `claim` on two lines of `options`.
 
 Write the reason next to it.

@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- An Action for GitHub, which installs a release, checks its checksum, runs `strayauth` and writes the result to the
+  job summary
+  ([#50](https://github.com/standing-order-labs/strayauth/issues/50)).
 - `Finding::watched_number` returns the watched number with a given name, so that tests do not depend on the
   order of the numbers ([#15](https://github.com/standing-order-labs/strayauth/issues/15)).
 - Tests cover `AddressV2` and `AddressWithDelegates` authorization entries in `strayauth entries`, including

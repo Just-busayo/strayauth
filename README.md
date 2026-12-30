@@ -180,7 +180,7 @@ is not planned.
 
 - [x] Start again when the ledger changes during a replay ([#22](https://github.com/standing-order-labs/strayauth/issues/22)), **not released yet**
 - [ ] Show the arguments of a stray call ([#45](https://github.com/standing-order-labs/strayauth/issues/45))
-- [ ] A GitHub Actions step ([#50](https://github.com/standing-order-labs/strayauth/issues/50))
+- [x] A GitHub Actions step ([#50](https://github.com/standing-order-labs/strayauth/issues/50)), **not released yet**
 - [ ] A release on crates.io (idea)
 
 ## Find what you need
