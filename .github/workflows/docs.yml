@@ -24,3 +24,4 @@ jobs:
       - run: node scripts/check-docs.mjs
       - run: shellcheck scripts/*.sh
       - run: node --check demo/testnet/stray.mjs
+      - run: node --check demo/testnet/others.mjs
