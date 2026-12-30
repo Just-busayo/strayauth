@@ -297,3 +297,35 @@ await examine(
     ),
   ],
 );
+
+// What the record in docs/deployments/others.md says happened. A run that ends differently fails.
+const EXPECTED = [
+  ["vault.deposit", "user A", "tied", false],
+  ["router.add_liquidity", "user A", "tied", false],
+  ["router.swap_exact_tokens_for_tokens", "user B", "tied", false],
+  ["atomic_multiswap.multi_swap", "user A", "refused", true],
+  ["atomic_multiswap.multi_swap", "user B", "refused", true],
+];
+
+/** Whether testnet did what the verdict says: only `detached` and `broken` expect a transfer to pass. */
+const agrees = (row) => row.tries.some((t) => t.accepted) === ["detached", "broken"].includes(row.predicted);
+
+console.log("\nSummary");
+let unexpected = 0;
+for (const row of rows) {
+  const accepted = row.tries.some((t) => t.accepted);
+  const expected = EXPECTED.find(([label, who]) => label === row.label && who === row.who);
+  const asRecorded = expected !== undefined && expected[2] === row.predicted && expected[3] === accepted;
+  if (!asRecorded) unexpected += 1;
+  console.log(
+    `  ${row.label}, ${row.who}: predicted ${row.predicted}, testnet ${accepted ? "accepted" : "refused"}` +
+      `, ${agrees(row) ? "agree" : "DISAGREE"}${asRecorded ? "" : ", NOT AS RECORDED"}`,
+  );
+}
+if (rows.length !== EXPECTED.length) unexpected += 1;
+console.log(`\n${rows.filter(agrees).length} of ${rows.length} entries: testnet did what strayauth predicted.`);
+if (unexpected) {
+  console.log(`${unexpected} result(s) differ from the record.`);
+  process.exit(1);
+}
+console.log("Every result is as recorded.");
