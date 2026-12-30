@@ -32,12 +32,22 @@ runs in total. After that it ends with exit code 2 and says that the ledger kept
 changes in almost every ledger may need several tries, or cannot be checked this way. A new ledger that
 changes none of these entries does not matter.
 
-**Test host and network.** Replays use the SDK's test host. Four contracts, all written for this
-repository, have been compared with testnet, on 2026-12-24. See the [testnet record](deployments/testnet.md).
+**Test host and network.** Replays use the SDK's test host. Four contracts written for this repository
+were compared with testnet on 2026-12-24, and contracts from three other projects on 2026-12-30. In the
+second run testnet did what strayauth predicted for three of five entries; the other two are under
+"Arguments chosen by the contract". See the [testnet record](deployments/testnet.md) and the
+[record for other people's contracts](deployments/others.md).
 
 **Changed arguments.** A stray entry says nothing about the outer call, so its submitter can also
 keep the outer call and change its arguments. A probe reports the stray entry, and does not try other
 arguments. `crates/strayauth/tests/plan.rs` shows a payment schedule changed this way.
+
+**Arguments chosen by the contract.** With `require_auth_for_args`, an entry holds the values that the
+contract chose to authorize, and not the arguments of the call. A stray entry is replayed with the
+values in the entry, so such a call usually cannot even start. The verdict is then `Refused` for that
+reason, and not because the contract refused the entry. In soroban-examples' `atomic_swap`, strayauth
+says `refused` for both users' entries, and on testnet the swap goes through without `multi_swap`
+when both entries are submitted with the real arguments. Read `Refused` on such an entry as unknown.
 
 **Resource limits.** A probe allows each call slightly more instructions than the network does, and
 ignores the network's other limits. Your ordinary tests check those. A replay that uses up its budget
