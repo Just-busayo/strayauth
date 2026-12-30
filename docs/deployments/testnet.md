@@ -17,7 +17,8 @@ was given the unsigned transaction and made a prediction.
 | `checkout-tied` | `tied` | refused in simulation, `Error(Auth, InvalidAction)` | 0 | order paid: false |
 
 The network did what strayauth predicted in all four cases. That is a small number, and all four
-contracts were written for this repository. Two earlier runs with other copies, on
+contracts were written for this repository. Contracts by other people were compared on 2026-12-30,
+in [a record of their own](others.md). Two earlier runs with other copies, on
 2026-12-23 and with version 0.1.0, gave the same results.
 
 ## Contracts
