@@ -220,3 +220,42 @@ await examine(
   calling(vault, "deposit", i128(100n * UNIT), address(userA), address(userA), address(userA)),
   [tka, vault],
 );
+
+// 2. Soroswap core: factory, pair and router. User A adds liquidity, then user B swaps.
+console.log("\nSoroswap router, pair and factory");
+const pairHash = await upload(wasm("soroswap_pair"), stranger);
+const factory = named(await create(await upload(wasm("soroswap_factory"), stranger), stranger), "factory");
+await send(new Contract(factory).call("initialize", address(stranger), nativeToScVal(pairHash)), stranger);
+const router = named(await create(await upload(wasm("soroswap_router"), stranger), stranger), "router");
+await send(new Contract(router).call("initialize", address(factory)), stranger);
+await send(new Contract(factory).call("create_pair", address(tka), address(tkb)), stranger);
+const pair = named(await read(stranger, factory, "get_pair", address(tka), address(tkb)), "pair");
+console.log(`  factory ${factory}\n  router  ${router}\n  pair    ${pair}`);
+const deadline = () => u64(BigInt(Math.floor(Date.now() / 1000)) + 3600n);
+await examine(
+  "router",
+  calling(router, 
+    "add_liquidity",
+    address(tka),
+    address(tkb),
+    i128(1_000n * UNIT),
+    i128(1_000n * UNIT),
+    i128(0n),
+    i128(0n),
+    address(userA),
+    deadline(),
+  ),
+  [tka, tkb, pair],
+);
+await examine(
+  "router",
+  calling(router, 
+    "swap_exact_tokens_for_tokens",
+    i128(10n * UNIT),
+    i128(0n),
+    xdr.ScVal.scvVec([address(tkb), address(tka)]),
+    address(userB),
+    deadline(),
+  ),
+  [tka, tkb],
+);
