@@ -5,41 +5,21 @@
 // Usage: node stray.mjs [DIR_WITH_WASM]   (default: ../../target/specimens)
 // Needs scripts/build-wasm.sh and `cargo build -p strayauth-cli` to have run first. Set STRAYAUTH to
 // use a program from somewhere else.
-import { spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import {
-  Address,
-  Asset,
-  Contract,
-  Keypair,
-  Networks,
-  Operation,
-  TransactionBuilder,
-  authorizeEntry,
-  nativeToScVal,
-  rpc,
-  scValToNative,
-} from "@stellar/stellar-sdk";
+import { Address, Asset, Contract, Operation, authorizeEntry, nativeToScVal, rpc } from "@stellar/stellar-sdk";
+import { NETWORK, build, create, fromRoot, fund, predict, read as readAs, send, server, upload } from "./net.mjs";
 
-const RPC_URL = "https://soroban-testnet.stellar.org";
-const NETWORK = Networks.TESTNET; // Fixed on purpose. This demo must never run on mainnet.
 const STROOPS = 10_000_000n; // 1 XLM
-const fromRoot = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const wasmDir = process.argv[2] ?? fromRoot("target/specimens");
-const strayauth = process.env.STRAYAUTH ?? fromRoot("target/debug/strayauth");
 
-const server = new rpc.Server(RPC_URL);
-const user = Keypair.random();
-const stranger = Keypair.random();
-const merchant = Keypair.random();
+console.log("Funding three throwaway testnet accounts");
+const [user, stranger, merchant] = await Promise.all([fund(), fund(), fund()]);
 const xlm = Asset.native().contractId(NETWORK);
 const userVal = new Address(user.publicKey()).toScVal();
 const xlmVal = new Address(xlm).toScVal();
 const amount = nativeToScVal(STROOPS, { type: "i128" });
 const ORDER = nativeToScVal(1n, { type: "u64" });
+const read = (contract, method, ...args) => readAs(stranger, contract, method, ...args);
 
 // What the user signs for, where the money goes, and what they should have got for it.
 const scenarios = {
@@ -59,59 +39,9 @@ const scenarios = {
   },
 };
 
-async function fund(key) {
-  const response = await fetch(`https://friendbot.stellar.org/?addr=${key.publicKey()}`);
-  if (!response.ok) throw new Error(`friendbot answered ${response.status}; try again later`);
-}
-
-async function build(operation, key) {
-  const account = await server.getAccount(key.publicKey());
-  return new TransactionBuilder(account, { fee: "2000000", networkPassphrase: NETWORK })
-    .addOperation(operation)
-    .setTimeout(60)
-    .build();
-}
-
-async function send(operation, key) {
-  const tx = await server.prepareTransaction(await build(operation, key));
-  tx.sign(key);
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === "ERROR") throw new Error("the network rejected the transaction");
-  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
-  if (done.status !== "SUCCESS") throw new Error(`transaction ${sent.hash} ended as ${done.status}`);
-  return { hash: sent.hash, value: done.returnValue };
-}
-
-async function read(contract, method, ...args) {
-  const tx = await build(new Contract(contract).call(method, ...args), stranger);
-  const result = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(result)) throw new Error(result.error);
-  return scValToNative(result.result.retval);
-}
-
-/** What `strayauth replay` says about a transaction that nobody has signed. */
-function predict(xdr) {
-  const args = ["replay", "--format", "json", "--rpc-url", RPC_URL];
-  const run = spawnSync(strayauth, args, { input: xdr, encoding: "utf8" });
-  if (run.error) throw new Error(`cannot run ${strayauth}: build it with cargo build -p strayauth-cli`);
-  if (run.status > 1 || run.status === null) throw new Error(`strayauth: ${run.stderr}`);
-  return JSON.parse(run.stdout).findings[0].verdict;
-}
-
 async function deploy(name, constructorArgs) {
-  const wasm = readFileSync(join(wasmDir, `${name}.wasm`));
-  const wasmHash = createHash("sha256").update(wasm).digest();
-  await send(Operation.uploadContractWasm({ wasm }), stranger);
-  const created = await send(
-    Operation.createCustomContract({
-      address: new Address(stranger.publicKey()),
-      wasmHash,
-      salt: randomBytes(32),
-      constructorArgs,
-    }),
-    stranger,
-  );
-  const id = scValToNative(created.value);
+  const wasmHash = await upload(join(wasmDir, `${name}.wasm`), stranger);
+  const id = await create(wasmHash, stranger, constructorArgs);
   console.log(`  contract  ${id}\n  wasm hash ${wasmHash.toString("hex")}`);
   return id;
 }
@@ -128,7 +58,7 @@ async function attempt(kind, variant) {
   // A relayer pays the fee, so the user signs an authorization entry and not the transaction.
   const intended = await build(scenario.call(id), stranger);
   console.log(`  call      ${intended.toXDR()}`);
-  const predicted = predict(intended.toXDR());
+  const predicted = predict(intended.toXDR())[0].verdict;
   console.log(`  predicted ${predicted}`);
   const simulated = await server.simulateTransaction(intended, undefined, "record_allow_nonroot");
   if (rpc.Api.isSimulationError(simulated)) throw new Error(simulated.error);
@@ -160,8 +90,6 @@ async function attempt(kind, variant) {
     predicted === (expected ? "detached" : "tied");
 }
 
-console.log("Funding three throwaway testnet accounts");
-await Promise.all([fund(user), fund(stranger), fund(merchant)]);
 const results = [];
 for (const kind of Object.keys(scenarios)) {
   for (const variant of ["loose", "tied"]) results.push(await attempt(kind, variant));

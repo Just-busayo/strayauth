@@ -33,6 +33,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
   network ([#21](https://github.com/standing-order-labs/strayauth/issues/21)).
 - `strayauth entries` and `strayauth replay` read the transaction from a file with `--tx-file`, which works the
   same in every shell ([#10](https://github.com/standing-order-labs/strayauth/issues/10)).
+- `demo/testnet/others.mjs` and `scripts/build-others.sh` compare replays with testnet for contracts from
+  OpenZeppelin, Soroswap and soroban-examples, with a [record](docs/deployments/others.md) of the results. Two
+  verdicts disagree with testnet, for entries made by `require_auth_for_args`, as
+  [Limitations](docs/limitations.md) now says ([#54](https://github.com/standing-order-labs/strayauth/issues/54)).
 
 ### Changed
 
