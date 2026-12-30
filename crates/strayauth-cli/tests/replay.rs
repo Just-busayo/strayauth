@@ -187,6 +187,47 @@ fn full_addresses_are_in_an_error_too() {
     assert!(errors.starts_with(&start), "{errors}");
 }
 
+#[test]
+fn github_output_has_an_annotation_until_the_finding_is_allowed() {
+    let saved = saved(Address::generate);
+    let github = |options: &[&str]| {
+        let ledger = saved.ledger.clone();
+        let options = [&["--format", "github"], options].concat();
+        replay(&saved.deposit, &options, move |request| {
+            result_of(&ledger, request)
+        })
+    };
+    let (code, report, errors) = github(&[]);
+    assert_eq!((code, errors.as_str()), (Some(1), ""));
+    assert_eq!(report.lines().count(), 1, "{report}");
+    let start = "::error title=Stray authorization::DETACHED ";
+    assert!(report.starts_with(start), "{report}");
+    // The details of the finding are in the same annotation.
+    assert!(
+        report.contains("%0A             never written: "),
+        "{report}"
+    );
+
+    let allowed = github(&["--allow", "transfer"]);
+    assert_eq!(allowed, (Some(0), String::new(), String::new()));
+}
+
+#[test]
+fn an_error_of_the_server_cannot_give_github_a_command() {
+    let saved = saved(Address::generate);
+    let options = ["--format", "github"];
+    let (code, report, errors) = replay(
+        &saved.transfer,
+        &options,
+        |_| json!({ "error": { "message": "full\n::error::fake ##[error]fake" } }),
+    );
+    assert_eq!((code, report.as_str()), (Some(2), ""));
+    assert_eq!(
+        errors,
+        "error: RPC: getLatestLedger failed: full ::error::fake ## [error]fake\n"
+    );
+}
+
 /// The error comes after the run has started. What was found until then is not a result.
 #[test]
 fn a_server_error_exits_with_two_and_prints_no_report() {
@@ -202,5 +243,31 @@ fn a_server_error_exits_with_two_and_prints_no_report() {
     assert_eq!(
         errors,
         "error: RPC: getLedgerEntries failed: the disk is full\n"
+    );
+}
+
+#[test]
+fn the_reports_carry_the_arguments_of_a_stray_call() {
+    let first = saved(Address::generate);
+    let (_, markdown, _) = replay(&first.deposit, &["--format", "markdown"], move |request| {
+        result_of(&first.ledger, request)
+    });
+    assert!(
+        markdown.contains("transfer, transfers 100 to "),
+        "{markdown}"
+    );
+
+    let second = saved(Address::generate);
+    let (_, json, _) = replay(&second.deposit, &["--format", "json"], move |request| {
+        result_of(&second.ledger, request)
+    });
+    let report: Value = serde_json::from_str(&json).unwrap();
+    let args = report["findings"][0]["root"]["args"].as_array().unwrap();
+    assert_eq!(args.len(), 3, "{json}");
+    use soroban_sdk::xdr::{ReadXdr, ScVal};
+    let amount = ScVal::from_xdr_base64(args[2].as_str().unwrap(), Limits::none()).unwrap();
+    assert_eq!(
+        amount,
+        ScVal::I128(soroban_sdk::xdr::Int128Parts { hi: 0, lo: 100 })
     );
 }

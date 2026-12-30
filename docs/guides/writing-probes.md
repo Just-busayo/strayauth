@@ -30,7 +30,13 @@ proves little.
 probe.watch("user shares", |env, s| VaultClient::new(env, &s.vault).shares(&s.user))
 ```
 
-The report then shows the number before the call, after it, and after the replay.
+The report then shows the number before the call, after it, and after the replay. In a test, read it by
+name, so that adding another watched number does not move it:
+
+```rust
+let shares = report.findings[0].watched_number("user shares").unwrap();
+assert_eq!(shares.detached, 0);
+```
 
 ## Pick an assertion
 

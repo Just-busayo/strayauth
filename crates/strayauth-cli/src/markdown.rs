@@ -13,7 +13,7 @@ pub fn replay(tx: &ContractTx, report: &Report) -> String {
         [
             mark.to_string(),
             finding.entry.authorizer.to_string(),
-            finding.root_label(),
+            starts_at(finding),
             result,
         ]
     });
@@ -33,6 +33,16 @@ pub fn entries(tx: &ContractTx, attached: &[Attached]) -> String {
         ]
     });
     table(tx, rows, "What it is")
+}
+
+/// The function, and for a stray entry its arguments: `CBUS…IUNF.transfer, transfers 100 to C…`.
+fn starts_at(finding: &Finding) -> String {
+    match finding.arguments() {
+        Some(arguments) if finding.verdict != Verdict::Tied => {
+            format!("{}, {arguments}", finding.root_label())
+        }
+        _ => finding.root_label(),
+    }
 }
 
 fn result(finding: &Finding) -> (&'static str, String) {

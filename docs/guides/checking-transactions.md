@@ -23,12 +23,16 @@ The program reads the ledger entries the call needs, runs the call on your machi
 stray parts there. It does not ask for a key and it cannot submit anything. The transaction needs no
 authorization entries and no signature, because the program records what would be needed.
 
+The line under a stray entry gives the arguments of its call. For a transfer it names the amount and the
+whole address of the recipient, shortened here to fit. Other values are cut after 24 characters.
+
 Without invariants it can say `DETACHED` but never `BROKEN`. Read the lines that start with
 `never written`. They name what the whole call stores and the detached part does not:
 
 ```text
 call CB4I…JYMK.deposit
   DETACHED GDDL…7R6I signs CDLZ…CYSC.transfer; anyone holding it can submit it alone
+             transfers 100 to CB4I…JYMK
              never written: CB4I…JYMK Shares(GDDL…7R6I)
                none before, 100 as intended, none after the replay
              the call the user signed for no longer works
@@ -36,6 +40,20 @@ call CB4I…JYMK.deposit
 
 The line below shows what the entry holds before the call, after the whole call and after the replay. It
 appears when these values are whole numbers. `none` means that the entry does not exist at that moment.
+
+## Replay from a file
+
+A replay over RPC uses the ledger as it is now. To check the same state again later, or a ledger that the
+servers no longer keep, save it with the Stellar CLI and replay from the file:
+
+```sh
+stellar snapshot create --network testnet --address CB4I...JYMK --out ledger.json
+strayauth replay --ledger-file ledger.json --tx-file tx.txt
+```
+
+Name every contract the call touches with `--address`, and their code with `--wasm-hash` if needed: an
+entry that is not in the file is missing for the replay. Nothing is read over the network, so the same file
+and transaction always give the same report.
 
 ## Look at attached entries
 

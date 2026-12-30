@@ -1,12 +1,13 @@
 # Command line reference
 
-`strayauth [--format text|json|markdown] <COMMAND>`
+`strayauth [--format text|json|markdown|github] <COMMAND>`
 
 | Global option | Meaning |
 | --- | --- |
 | `--format text` | A report for people. The default. |
 | `--format json` | A report for programs. See [the format](json.md). |
 | `--format markdown` | A table for a pull request or a CI job summary. |
+| `--format github` | One GitHub annotation for each finding that affects the exit code, and nothing for the others. See [Continuous integration](../guides/continuous-integration.md#annotations-on-a-pull-request). |
 
 ## `strayauth entries`
 
@@ -26,13 +27,14 @@ Runs the call locally on a copy of a network's state and replays its stray parts
 
 | Option | Meaning |
 | --- | --- |
-| `--rpc-url <URL>` | A Stellar RPC server. Also read from `STELLAR_RPC_URL`. Required. |
+| `--rpc-url <URL>` | A Stellar RPC server. Read from `STELLAR_RPC_URL` when neither this nor `--ledger-file` is given. |
+| `--ledger-file <PATH>` | A ledger saved by `stellar snapshot create`. Nothing is read over the network. Cannot be combined with `--rpc-url`; `STELLAR_RPC_URL` is then ignored. |
 | `--tx-file <PATH>` | A UTF-8 file that holds the transaction. Cannot be combined with `--tx`. |
 | `--tx <TX>` | The transaction as base64 XDR. Read from standard input when left out. |
 | `--later <LEDGERS>` | Submit detached parts this many ledgers from now. Default 0. A delay that ends too close to the highest ledger number is an error. |
 | `--allow <FUNCTION>` | Accept detached parts that start at this function. Can be repeated. |
 | `--assume-signed <CONTRACT>` | Take the approval of this smart wallet for granted. Can be repeated. |
-| `--full-addresses` | Print addresses in full in the text report and in errors, to copy them into an explorer or into `--assume-signed`. JSON and Markdown stay the same. |
+| `--full-addresses` | Print addresses in full in the text report and in errors, to copy them into an explorer or into `--assume-signed`. The other formats stay the same. |
 
 The URL never appears in an error message, because it may contain an API key.
 
@@ -42,7 +44,8 @@ count as a match, and the name may still be needed. A part that broke an invaria
 report and the exit code are the same with and without the warning.
 
 RPC methods used: `getLatestLedger`, `getNetwork` and `getLedgerEntries`. None of them changes
-anything.
+anything. With `--ledger-file` none is used. A file that cannot be read, or is not a ledger, ends with exit
+code 2.
 
 ## Transactions it accepts
 

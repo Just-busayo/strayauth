@@ -23,6 +23,7 @@ vault-loose: deposit does not
 call CAAA…ITA4.deposit
   BROKEN   CAAA…D2KM signs CBUS…IUNF.transfer; submitted alone it breaks:
              tokens held equal shares issued
+             transfers 100 to CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4
              user tokens: 1000 before, 900 as intended, 900 after the replay
              user shares: 0 before, 100 as intended, 0 after the replay
              never written: CAAA…ITA4 Shares(CAAA…D2KM)

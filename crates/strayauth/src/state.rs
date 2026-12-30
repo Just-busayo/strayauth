@@ -2,7 +2,7 @@
 
 use crate::probe::shown;
 use soroban_sdk::{
-    xdr::{ContractDataDurability, LedgerEntryData, LedgerKey, ScAddress, ScVal},
+    xdr::{ContractDataDurability, LedgerEntryData, LedgerKey, ScAddress, ScBytes, ScVal},
     Env,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -176,7 +176,7 @@ fn numbers(before: &Held, intended: &Held, detached: &Held) -> Option<Numbers> {
     })
 }
 
-fn whole_number(value: &ScVal) -> Option<String> {
+pub(crate) fn whole_number(value: &ScVal) -> Option<String> {
     Some(match value {
         ScVal::U32(n) => n.to_string(),
         ScVal::I32(n) => n.to_string(),
@@ -235,8 +235,8 @@ fn describe(key: &LedgerKey, in_full: bool) -> String {
     }
 }
 
-/// A storage key the way its author wrote it: `Shares(CAAA…D2KM)`.
-fn value(v: &ScVal, in_full: bool) -> String {
+/// A storage key the way its author wrote it: `Shares(CAAA…D2KM)`. Reports use it for arguments too.
+pub(crate) fn value(v: &ScVal, in_full: bool) -> String {
     match v {
         ScVal::Symbol(s) => s.0.to_utf8_string_lossy(),
         ScVal::String(s) => format!("{:?}", s.0.to_utf8_string_lossy()),
@@ -246,6 +246,9 @@ fn value(v: &ScVal, in_full: bool) -> String {
         ScVal::I32(n) => n.to_string(),
         ScVal::U64(n) => n.to_string(),
         ScVal::I64(n) => n.to_string(),
+        ScVal::U128(n) => n.to_string(),
+        ScVal::I128(n) => n.to_string(),
+        ScVal::Bytes(bytes) => short_bytes(bytes),
         ScVal::LedgerKeyContractInstance => "instance storage".to_string(),
         ScVal::Vec(Some(items)) => {
             let rest = |from: usize| {
@@ -268,12 +271,20 @@ fn value(v: &ScVal, in_full: bool) -> String {
     }
 }
 
+fn short_bytes(bytes: &ScBytes) -> String {
+    let full: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    match (full.get(..4), full.get(full.len().saturating_sub(4)..)) {
+        (Some(head), Some(tail)) if full.len() > 8 => format!("{head}…{tail}"),
+        _ => full,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use soroban_sdk::xdr::{
         ContractDataEntry, ContractId, ExtensionPoint, Hash, Int128Parts, Int256Parts,
-        LedgerKeyContractData, ScSymbol, UInt128Parts, UInt256Parts,
+        LedgerKeyContractData, ScBytes, ScSymbol, UInt128Parts, UInt256Parts,
     };
 
     fn symbol(name: &str) -> ScVal {
@@ -416,6 +427,28 @@ mod tests {
         assert_eq!(value(&pair, false), "Order(7)");
         assert_eq!(value(&unit, false), "Shop");
         assert_eq!(value(&list, false), "[1, true]");
+        assert_eq!(
+            value(&ScVal::U128(UInt128Parts { hi: 1, lo: 0 }), false),
+            "18446744073709551616"
+        );
+        assert_eq!(
+            value(&ScVal::I128(Int128Parts { hi: -1, lo: 0 }), false),
+            "-18446744073709551616"
+        );
+        assert_eq!(
+            value(
+                &ScVal::Bytes(ScBytes(vec![1, 2, 3].try_into().unwrap())),
+                false
+            ),
+            "010203"
+        );
+        assert_eq!(
+            value(
+                &ScVal::Bytes(ScBytes(vec![0, 1, 2, 3, 4, 5].try_into().unwrap())),
+                false
+            ),
+            "0001…0405"
+        );
         assert_eq!(
             value(&ScVal::LedgerKeyContractInstance, false),
             "instance storage"

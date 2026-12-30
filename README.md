@@ -52,6 +52,7 @@ vault-loose: deposit does not
 call CAAA…ITA4.deposit
   BROKEN   CAAA…D2KM signs CBUS…IUNF.transfer; submitted alone it breaks:
              tokens held equal shares issued
+             transfers 100 to CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4
              user tokens: 1000 before, 900 as intended, 900 after the replay
              user shares: 0 before, 100 as intended, 0 after the replay
              never written: CAAA…ITA4 Shares(CAAA…D2KM)
@@ -179,7 +180,7 @@ is not planned.
 
 - [x] Start again when the ledger changes during a replay ([#22](https://github.com/standing-order-labs/strayauth/issues/22)), **not released yet**
 - [ ] Show the arguments of a stray call ([#45](https://github.com/standing-order-labs/strayauth/issues/45))
-- [ ] A GitHub Actions step ([#50](https://github.com/standing-order-labs/strayauth/issues/50))
+- [x] A GitHub Actions step ([#50](https://github.com/standing-order-labs/strayauth/issues/50)), **not released yet**
 - [ ] A release on crates.io (idea)
 
 ## Find what you need
