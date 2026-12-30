@@ -68,8 +68,8 @@ fn the_alternate_form_prints_every_address_in_full() {
     ] {
         assert!(full.contains(&expected), "missing {expected:?} in:\n{full}");
     }
-    // Nothing else differs.
-    assert_eq!(shortened(&full), short);
+    // Nothing else differs. A transfer names its whole recipient in both forms.
+    assert_eq!(shortened(&full), shortened(&short));
 }
 
 #[test]

@@ -402,6 +402,8 @@ mod tests {
         ));
         assert_eq!(argument(&text, false).chars().count(), LONGEST);
         assert!(argument(&contract(0), false).contains('…'));
+        // An address is longer than the limit, and in full it is not cut.
+        assert_eq!(argument(&contract(0), true).len(), 56);
     }
 
     #[test]
