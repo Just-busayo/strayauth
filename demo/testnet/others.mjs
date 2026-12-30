@@ -259,3 +259,41 @@ await examine(
   ),
   [tka, tkb],
 );
+
+// 3. soroban-examples atomic_swap and atomic_multiswap. User A offers TKA, user B offers TKB, and the
+// multiswap pairs them. Each user authorizes `swap` with their own terms, not `multi_swap`.
+console.log("\nsoroban-examples atomic_multiswap and atomic_swap");
+const swap = named(await create(await upload(wasm("soroban_atomic_swap_contract"), stranger), stranger), "atomic_swap");
+const multiswap = named(
+  await create(await upload(wasm("soroban_atomic_multiswap_contract"), stranger), stranger),
+  "atomic_multiswap",
+);
+console.log(`  atomic_swap      ${swap}\n  atomic_multiswap ${multiswap}`);
+const offer = (user, amount, minimum) =>
+  xdr.ScVal.scvVec([
+    xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("address"), val: address(user) }),
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: i128(amount * UNIT) }),
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("min_recv"), val: i128(minimum * UNIT) }),
+    ]),
+  ]);
+await examine(
+  "atomic_multiswap",
+  calling(multiswap, "multi_swap", address(swap), address(tka), address(tkb), offer(userA, 100n, 90n), offer(userB, 95n, 90n)),
+  [tka, tkb],
+  // The call that multi_swap makes for this pair, with all of its arguments.
+  [
+    calling(
+      swap,
+      "swap",
+      address(userA),
+      address(userB),
+      address(tka),
+      address(tkb),
+      i128(100n * UNIT),
+      i128(90n * UNIT),
+      i128(95n * UNIT),
+      i128(90n * UNIT),
+    ),
+  ],
+);
