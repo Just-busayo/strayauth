@@ -40,6 +40,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Changed
 
+- `strayauth replay` fetches the contracts and accounts that a transaction names, and the code of these contracts, in
+  two requests before the call runs. Before, each entry had a request of its own
+  ([#23](https://github.com/standing-order-labs/strayauth/issues/23)).
 - `strayauth replay` reads every ledger entry that it used once more at the end. If one has changed, it starts
   again, three runs in total, and then ends with exit code 2. Before, a result could mix two states of the
   ledger ([#22](https://github.com/standing-order-labs/strayauth/issues/22)).
