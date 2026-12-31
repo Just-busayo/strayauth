@@ -84,10 +84,6 @@ pub(crate) fn sign(
     sign_hash(&payload(env, credentials, invocation))
 }
 
-fn sign_preimage(env: &Env, preimage: &HashIdPreimage) -> ScVal {
-    sign_hash(&preimage_hash(env, preimage))
-}
-
 fn sign_hash(payload: &[u8; 32]) -> ScVal {
     let signing = SigningKey::from_bytes(&TEST_KEY);
     signature_value(
@@ -187,7 +183,7 @@ mod tests {
                 address: entry.authorizer.clone(),
                 nonce: 1,
                 signature_expiration_ledger: expires,
-                signature: sign_preimage(&env, &preimage),
+                signature: sign_hash(&preimage_hash(&env, &preimage)),
             }),
             root_invocation: entry.invocation.clone(),
         }]);

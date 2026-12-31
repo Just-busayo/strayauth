@@ -29,6 +29,8 @@ use std::{
 type Who<'a, S> = Box<dyn Fn(&S) -> Address + 'a>;
 /// Signs a 32-byte authorization payload for a contract account.
 type ContractSigner<'a, S> = (Who<'a, S>, Box<dyn Fn(&Env, &S, &[u8; 32]) -> ScVal + 'a>);
+/// The same signer once the scenario is known, so that it takes only the payload.
+type BoundSigner<'a> = Box<dyn Fn(&Env, &[u8; 32]) -> ScVal + 'a>;
 type Setup<'a, S> = Box<dyn Fn(&Env) -> S + 'a>;
 type MakeCall<'a, S> = Box<dyn Fn(&Env, &S) -> Call + 'a>;
 type Number<'a, S> = (String, Box<dyn Fn(&Env, &S) -> i128 + 'a>);
@@ -240,13 +242,12 @@ impl<'a, S> Probe<'a, S> {
     }
 
     fn enforce_with(&self, env: &Env, state: &S, entries: &[(usize, &Entry)]) {
-        let bound: std::vec::Vec<(ScAddress, Box<dyn Fn(&Env, &[u8; 32]) -> ScVal + '_>)> = self
+        let bound: std::vec::Vec<(ScAddress, BoundSigner<'_>)> = self
             .signers
             .iter()
             .map(|(who, sign)| {
                 let address = ScAddress::from(&who(state));
-                let f: Box<dyn Fn(&Env, &[u8; 32]) -> ScVal + '_> =
-                    Box::new(move |env, payload| sign(env, state, payload));
+                let f: BoundSigner<'_> = Box::new(move |env, payload| sign(env, state, payload));
                 (address, f)
             })
             .collect();

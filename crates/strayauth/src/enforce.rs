@@ -80,11 +80,7 @@ pub(crate) fn can_sign(
 ///
 /// Entries whose authorizer appears in `signers` keep their deployed contract intact and are
 /// signed with the supplied function, so the contract's own `__check_auth` runs.
-pub(crate) fn enforce(
-    env: &Env,
-    entries: &[(usize, &Entry)],
-    signers: &[(ScAddress, Signer<'_>)],
-) {
+pub(crate) fn enforce(env: &Env, entries: &[(usize, &Entry)], signers: &[(ScAddress, Signer<'_>)]) {
     let signer_for = |address: &ScAddress| {
         signers
             .iter()
