@@ -28,8 +28,8 @@ before it: every combination of them, the shortest first, each in every order. T
 for one entry, or what `max_orders` says, and the entry is then reported as not checked. Entries recorded
 after it are never tried first.
 
-**Live state over RPC.** Entries are read one by one, and the network can change them in between. After a
-replay the tool reads all of them again. If one has changed, it throws the result away and starts over, three
+**Live state over RPC.** Entries are read in several requests, and the network can change them in between. After a
+replay the tool reads all that it used again. If one has changed, it throws the result away and starts over, three
 runs in total. After that it ends with exit code 2 and says that the ledger kept changing. A contract that
 changes in almost every ledger may need several tries, or cannot be checked this way. A new ledger that
 changes none of these entries does not matter.

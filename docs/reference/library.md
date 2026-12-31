@@ -34,7 +34,8 @@ A repeatable scenario. All methods return the probe, so they chain.
 
 ## `Report` and `Finding`
 
-`Report` holds the call and one `Finding` for each entry. It prints as text with `{}`.
+`Report` holds the call and one `Finding` for each entry. It prints as text with `{}`,
+and with `{:#}` addresses are in full.
 
 | Method | Returns |
 | --- | --- |

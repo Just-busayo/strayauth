@@ -81,6 +81,9 @@ enum Command {
         /// Take it for granted that this smart wallet signs. Repeat for more than one.
         #[arg(long, value_name = "CONTRACT", value_parser = contract)]
         assume_signed: Vec<ScAddress>,
+        /// Print addresses in full in the text report and in errors, to copy them.
+        #[arg(long)]
+        full_addresses: bool,
     },
 }
 
@@ -140,18 +143,24 @@ fn run(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
             later,
             allow,
             assume_signed,
+            full_addresses,
         } => {
             let ledger = ledger(rpc_url, ledger_file)?;
             let tx = tx::decode(&input(source)?)?;
             let report = match ledger {
                 Ledger::File(snapshot) => {
-                    replay::run_on_file(*snapshot, &tx, later, &assume_signed)?
+                    replay::run_on_file(*snapshot, &tx, later, &assume_signed)
                 }
-                Ledger::Rpc(url) => replay::run(rpc::Http::new(&url), &tx, later, &assume_signed)?,
+                Ledger::Rpc(url) => replay::run(rpc::Http::new(&url), &tx, later, &assume_signed),
             };
+            // An error can name an address too, such as the wallet to pass to `--assume-signed`.
+            let report = report.map_err(|why| match full_addresses {
+                true => format!("{why:#}"),
+                false => why.to_string(),
+            })?;
             let allow: Vec<&str> = allow.iter().map(String::as_str).collect();
             match args.format {
-                Format::Text => print!("{}", replay::text(&tx, &report, &allow)),
+                Format::Text => print!("{}", replay::text(&tx, &report, &allow, full_addresses)),
                 Format::Json => println!("{:#}", json::replay(&tx, &report, &allow)),
                 Format::Markdown => print!("{}", markdown::replay(&tx, &report, &allow)),
                 Format::Github => print!("{}", github::replay(&report, &allow)),

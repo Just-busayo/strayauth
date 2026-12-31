@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
   keeping `verdict: "detached"`) and Markdown (`✅`, `goes through, accepted`) reports without hiding them. A
   finding that broke an invariant is never marked as accepted
   ([#44](https://github.com/standing-order-labs/strayauth/issues/44)).
+- `strayauth replay --full-addresses` prints every address in the text report in full. In the library, `{:#}` does
+  the same for `Report`, `Finding` and `Difference`
+  ([#11](https://github.com/standing-order-labs/strayauth/issues/11)).
+- A test compares the fields in the [JSON reference](docs/reference/json.md) with those in real reports, and fails
+  when one is missing on either side
+  ([#42](https://github.com/standing-order-labs/strayauth/issues/42)).
 - `--format github` prints one GitHub annotation for each finding that affects the exit code, so that it shows on
   the pull request
   ([#27](https://github.com/standing-order-labs/strayauth/issues/27)).
@@ -41,6 +47,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Changed
 
+- `strayauth replay` fetches the contracts and accounts that a transaction names, and the code of these contracts, in
+  two requests before the call runs. Before, each entry had a request of its own
+  ([#23](https://github.com/standing-order-labs/strayauth/issues/23)).
 - `strayauth replay` reads every ledger entry that it used once more at the end. If one has changed, it starts
   again, three runs in total, and then ends with exit code 2. Before, a result could mix two states of the
   ledger ([#22](https://github.com/standing-order-labs/strayauth/issues/22)).
