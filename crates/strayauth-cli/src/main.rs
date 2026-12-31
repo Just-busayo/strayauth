@@ -151,9 +151,9 @@ fn run(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
             };
             let allow: Vec<&str> = allow.iter().map(String::as_str).collect();
             match args.format {
-                Format::Text => print!("{}", replay::text(&tx, &report)),
-                Format::Json => println!("{:#}", json::replay(&tx, &report)),
-                Format::Markdown => print!("{}", markdown::replay(&tx, &report)),
+                Format::Text => print!("{}", replay::text(&tx, &report, &allow)),
+                Format::Json => println!("{:#}", json::replay(&tx, &report, &allow)),
+                Format::Markdown => print!("{}", markdown::replay(&tx, &report, &allow)),
                 Format::Github => print!("{}", github::replay(&report, &allow)),
             }
             for name in unmatched(&allow, &report) {

@@ -42,6 +42,7 @@ A repeatable scenario. All methods return the probe, so they chain.
 | `broken()` | Findings that broke an invariant. |
 | `skipped()` | Findings that were not checked: not replayed, or an invariant or watched number panicked afterwards. |
 | `unexpected(functions)` | Detached findings, minus unbroken ones that start at these functions. |
+| `display_allowing(functions)` | Formats the report as text, marking accepted findings as `accepted`. |
 | `assert_no_stray_auth()` and the other two | Panic with the report. See [Writing probes](../guides/writing-probes.md#pick-an-assertion). |
 
 | Field of `Finding` | Meaning |
@@ -55,6 +56,7 @@ A repeatable scenario. All methods return the probe, so they chain.
 
 | Method of `Finding` | Returns |
 | --- | --- |
+| `is_accepted(functions)` | Whether this finding is an unbroken detached call starting at one of these functions. |
 | `watched_number(name)` | The watched number with this name, or `None`. The first one if two have the same name. |
 
 ## Stability

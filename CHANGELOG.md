@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `strayauth replay` marks findings accepted by `--allow` in the text (`accepted`), JSON (`accepted: true`,
+  keeping `verdict: "detached"`) and Markdown (`✅`, `goes through, accepted`) reports without hiding them. A
+  finding that broke an invariant is never marked as accepted
+  ([#44](https://github.com/standing-order-labs/strayauth/issues/44)).
 - `--format github` prints one GitHub annotation for each finding that affects the exit code, so that it shows on
   the pull request
   ([#27](https://github.com/standing-order-labs/strayauth/issues/27)).
