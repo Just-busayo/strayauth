@@ -275,7 +275,7 @@ impl Finding {
         }
         for difference in &self.differences {
             f.write_str("             ")?;
-            difference.fmt(f)?;
+            std::fmt::Display::fmt(difference, f)?;
             writeln!(f)?;
             if let Some(numbers) = &difference.numbers {
                 writeln!(f, "               {numbers}")?;
