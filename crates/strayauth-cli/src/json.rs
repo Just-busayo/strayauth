@@ -98,8 +98,16 @@ pub fn entries(tx: &ContractTx, attached: &[Attached]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::xdr::{Hash, LedgerKey, LedgerKeyContractCode};
-    use strayauth::Numbers;
+    use crate::tx::{
+        decode,
+        tests::{args, envelope, invoke},
+    };
+    use soroban_sdk::xdr::{
+        Hash, LedgerKey, LedgerKeyContractCode, SorobanAuthorizedFunction,
+        SorobanAuthorizedInvocation, VecM,
+    };
+    use std::collections::BTreeSet;
+    use strayauth::{Entry, Numbers, Skip};
 
     fn fields(numbers: Option<Numbers>) -> [Value; 3] {
         let key = LedgerKey::ContractCode(LedgerKeyContractCode {
@@ -108,6 +116,133 @@ mod tests {
         let kind = Kind::Changed;
         let json = difference(&Difference { key, kind, numbers });
         ["before", "intended", "detached"].map(|name| json.get(name).unwrap().clone())
+    }
+
+    const PAGE: &str = include_str!("../../../docs/reference/json.md");
+
+    /// The part of the page about this command.
+    fn section(command: &str) -> String {
+        // Git may check files out with Windows line endings.
+        let page = PAGE.replace("\r\n", "\n");
+        let (_, after) = page.split_once(&format!("\n## `{command}`\n")).unwrap();
+        after.split("\n## ").next().unwrap().to_string()
+    }
+
+    /// Every field with the ones around it, such as `findings.root.contract`.
+    fn names(value: &Value) -> BTreeSet<String> {
+        match value {
+            Value::Object(fields) => fields
+                .iter()
+                .flat_map(|(name, value)| {
+                    let inner = names(value).into_iter();
+                    let inner = inner.map(move |inner| format!("{name}.{inner}"));
+                    inner.chain([name.clone()])
+                })
+                .collect(),
+            Value::Array(items) => items.iter().flat_map(names).collect(),
+            _ => BTreeSet::new(),
+        }
+    }
+
+    /// The names in the first column of the tables, and the list in the report that each table is about.
+    fn listed(section: &str, list: &str) -> BTreeSet<String> {
+        let mut around = list.to_string();
+        let mut names = BTreeSet::new();
+        for line in section.lines() {
+            if let Some(inner) = line.strip_prefix("Inside `") {
+                around = format!("{list}.{}", inner.split('`').next().unwrap());
+            }
+            if let Some(row) = line.strip_prefix("| `") {
+                names.insert(format!("{around}.{}", row.split('`').next().unwrap()));
+            }
+        }
+        names
+    }
+
+    /// Fails when a field is only in the program's report or only on the page.
+    fn page_agrees(command: &str, list: &str, report: &Value) {
+        let section = section(command);
+        let (_, example) = section.split_once("```json\n").unwrap();
+        let (example, _) = example.split_once("```").unwrap();
+        let example = names(&serde_json::from_str(example).unwrap());
+        let real = names(report);
+        let undocumented: Vec<_> = real.difference(&example).collect();
+        assert!(
+            undocumented.is_empty(),
+            "docs/reference/json.md: the example for `{command}` lacks {undocumented:?}"
+        );
+        let shown = listed(&section, list);
+        let gone: Vec<_> = example
+            .union(&shown)
+            .filter(|f| !real.contains(*f))
+            .collect();
+        assert!(
+            gone.is_empty(),
+            "docs/reference/json.md: `{command}` does not print {gone:?}"
+        );
+        // The first table leaves out what needs no explanation. The one about differences is complete.
+        let inside = format!("{list}.differences.");
+        let unexplained: Vec<_> = real
+            .iter()
+            .filter(|field| field.starts_with(&inside) && !shown.contains(*field))
+            .collect();
+        assert!(
+            unexplained.is_empty(),
+            "docs/reference/json.md: no table explains {unexplained:?}"
+        );
+    }
+
+    fn transaction() -> ContractTx {
+        decode(&envelope(1, None, invoke(args(9, "deposit"), vec![]))).unwrap()
+    }
+
+    /// Between them, these three have a value in every field.
+    #[test]
+    fn the_page_has_the_fields_of_a_replay() {
+        let key = LedgerKey::ContractCode(LedgerKeyContractCode {
+            hash: Hash([0; 32]),
+        });
+        let changed = Difference {
+            key,
+            kind: Kind::Changed,
+            numbers: None,
+        };
+        let finding = |verdict, differences| Finding {
+            entry: Entry {
+                authorizer: args(5, "x").contract_address,
+                invocation: SorobanAuthorizedInvocation {
+                    function: SorobanAuthorizedFunction::ContractFn(args(9, "transfer")),
+                    sub_invocations: VecM::default(),
+                },
+            },
+            verdict,
+            after: vec![],
+            watched: vec![],
+            differences,
+            call_still_works: Some(true),
+        };
+        let tx = transaction();
+        let report = Report {
+            call: tx.call.clone(),
+            findings: vec![
+                finding(Verdict::Detached, vec![changed]),
+                finding(Verdict::Broken(vec!["backed".to_string()]), vec![]),
+                finding(Verdict::Skipped(Skip::Exhausted), vec![]),
+            ],
+        };
+        page_agrees("replay", "findings", &replay(&tx, &report));
+    }
+
+    #[test]
+    fn the_page_has_the_fields_of_entries() {
+        let attached = Attached {
+            authorizer: args(5, "x").contract_address,
+            by_source: false,
+            tie: Tie::Stray,
+            root: Some(Call::from(args(9, "transfer"))),
+            expires: Some(1),
+        };
+        page_agrees("entries", "entries", &entries(&transaction(), &[attached]));
     }
 
     #[test]

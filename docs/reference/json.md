@@ -70,12 +70,16 @@ holds exactly. `null` has two meanings:
 ```json
 {
   "version": 1,
-  "call": { "contract": "CB4I…", "function": "deposit" },
+  "call": { "contract": "CB4I…", "function": "deposit", "args": ["AAAAEgAAAAAAAAAA…", "AAAACgAAAAAAAAAA…"] },
   "source": "GBTC…",
   "entries": [
     {
       "authorizer": "GDDL…",
-      "root": { "contract": "CDLZ…", "function": "transfer" },
+      "root": {
+        "contract": "CDLZ…",
+        "function": "transfer",
+        "args": ["AAAAEgAAAAAAAAAA…", "AAAAEgAAAAHi7j…", "AAAACgAAAAAAAAAA…"]
+      },
       "expires": 6407600,
       "coveredBySource": false,
       "tie": "stray",
@@ -88,6 +92,7 @@ holds exactly. `null` has two meanings:
 | Field | Meaning |
 | --- | --- |
 | `root` | Where the entry starts. `null` for a contract creation. |
+| `root.args` | The arguments of that call, as in `replay`. `call` has them too. |
 | `expires` | The last ledger in which the entry can be used. `null` when `coveredBySource` is true. |
 | `coveredBySource` | The transaction's own signature carries this entry. |
 | `tie` | `tied`, `stray` or `creation`. |

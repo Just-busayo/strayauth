@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- A test compares the fields in the [JSON reference](docs/reference/json.md) with those in real reports, and fails
+  when one is missing on either side
+  ([#42](https://github.com/standing-order-labs/strayauth/issues/42)).
 - `--format github` prints one GitHub annotation for each finding that affects the exit code, so that it shows on
   the pull request
   ([#27](https://github.com/standing-order-labs/strayauth/issues/27)).
