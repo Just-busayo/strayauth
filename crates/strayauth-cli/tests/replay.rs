@@ -126,7 +126,9 @@ fn an_allowed_entry_exits_with_zero_and_is_still_reported() {
         result_of(&saved.ledger, request)
     });
     assert_eq!(code, Some(0), "{report}{errors}");
-    assert!(report.contains("  DETACHED "), "{report}");
+    assert!(report.contains("  accepted "), "{report}");
+    assert!(report.contains(".transfer; anyone holding it"), "{report}");
+    assert!(!report.contains("  DETACHED "), "{report}");
     assert_eq!(errors, "");
 }
 
@@ -140,6 +142,51 @@ fn a_clean_call_exits_with_zero() {
     assert!(report.contains("which is the call itself"), "{report}");
     assert!(!report.contains("DETACHED"), "{report}");
     assert_eq!(errors, "");
+}
+
+#[test]
+fn full_addresses_are_for_the_text_report_only() {
+    let saved = saved(Address::generate);
+    let report = |options: &[&str]| {
+        let ledger = saved.ledger.clone();
+        let (code, report, errors) = replay(&saved.deposit, options, move |request| {
+            result_of(&ledger, request)
+        });
+        assert_eq!((code, errors.as_str()), (Some(1), ""));
+        report
+    };
+    let full = report(&["--full-addresses"]);
+    assert!(!full.contains('…'), "{full}");
+    let vault = &saved.deposit.as_xdr().contract_address;
+    let user = saved.deposit.as_xdr().args[0].clone();
+    let soroban_sdk::xdr::ScVal::Address(user) = user else {
+        panic!("the first argument is the user")
+    };
+    let shares = format!("never written: {vault} Shares({user})\n");
+    assert!(full.contains(&shares), "{full}");
+
+    assert!(report(&[]).contains('…'));
+    for format in ["json", "markdown"] {
+        let options = ["--format", format, "--full-addresses"];
+        assert_eq!(report(&options), report(&options[..2]));
+    }
+}
+
+/// Whoever sees this error needs the address for `--assume-signed`.
+#[test]
+fn full_addresses_are_in_an_error_too() {
+    let wallet = |env: &soroban_sdk::Env| env.register(ledger::VAULT, (Address::generate(env),));
+    let saved = saved(wallet);
+    let soroban_sdk::xdr::ScVal::Address(user) = saved.deposit.as_xdr().args[0].clone() else {
+        panic!("the first argument is the user")
+    };
+    let options = ["--full-addresses"];
+    let (code, _, errors) = replay(&saved.deposit, &options, move |request| {
+        result_of(&saved.ledger, request)
+    });
+    assert_eq!(code, Some(2));
+    let start = format!("error: cannot sign for {user}: ");
+    assert!(errors.starts_with(&start), "{errors}");
 }
 
 #[test]

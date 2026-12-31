@@ -19,6 +19,7 @@ can appear without a new version, so ignore fields you do not know.
         "args": ["AAAAEgAAAAAAAAAA…", "AAAAEgAAAAHi7j…", "AAAACgAAAAAAAAAA…"]
       },
       "verdict": "detached",
+      "accepted": false,
       "reason": null,
       "after": [],
       "differences": [
@@ -43,6 +44,7 @@ Addresses and `args` are printed in full. They are shortened here to fit.
 | `root` | Where the entry starts. `null` for a contract creation. |
 | `root.args` | The arguments of that call, each one an `ScVal` in base64 XDR, in order. `call` has them too. |
 | `verdict` | `tied`, `covered`, `refused`, `detached`, `broken` or `skipped`. See [Concepts](../concepts.md#verdicts). |
+| `accepted` | Whether `--allow` accepts this finding. Always `false` when an invariant broke or the verdict is not `detached`. |
 | `reason` | Why it was refused or skipped, or the broken invariants. Otherwise `null`. |
 | `after` | Positions in `findings` of stray entries that had to be submitted first. |
 | `differences` | Ledger entries that end up differently from the whole call: `missing`, `extra` or `changed`. |
@@ -70,12 +72,16 @@ holds exactly. `null` has two meanings:
 ```json
 {
   "version": 1,
-  "call": { "contract": "CB4I…", "function": "deposit" },
+  "call": { "contract": "CB4I…", "function": "deposit", "args": ["AAAAEgAAAAAAAAAA…", "AAAACgAAAAAAAAAA…"] },
   "source": "GBTC…",
   "entries": [
     {
       "authorizer": "GDDL…",
-      "root": { "contract": "CDLZ…", "function": "transfer" },
+      "root": {
+        "contract": "CDLZ…",
+        "function": "transfer",
+        "args": ["AAAAEgAAAAAAAAAA…", "AAAAEgAAAAHi7j…", "AAAACgAAAAAAAAAA…"]
+      },
       "expires": 6407600,
       "coveredBySource": false,
       "tie": "stray",
@@ -88,6 +94,7 @@ holds exactly. `null` has two meanings:
 | Field | Meaning |
 | --- | --- |
 | `root` | Where the entry starts. `null` for a contract creation. |
+| `root.args` | The arguments of that call, as in `replay`. `call` has them too. |
 | `expires` | The last ledger in which the entry can be used. `null` when `coveredBySource` is true. |
 | `coveredBySource` | The transaction's own signature carries this entry. |
 | `tie` | `tied`, `stray` or `creation`. |

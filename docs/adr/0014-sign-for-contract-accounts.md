@@ -1,4 +1,4 @@
-# 13. Sign for contract accounts with a closure
+# 14. Sign for contract accounts with a closure
 
 Status: accepted, 2026-12-31
 
