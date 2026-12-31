@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `strayauth replay --full-addresses` prints every address in the text report in full. In the library, `{:#}` does
+  the same for `Report`, `Finding` and `Difference`
+  ([#11](https://github.com/standing-order-labs/strayauth/issues/11)).
 - A test compares the fields in the [JSON reference](docs/reference/json.md) with those in real reports, and fails
   when one is missing on either side
   ([#42](https://github.com/standing-order-labs/strayauth/issues/42)).

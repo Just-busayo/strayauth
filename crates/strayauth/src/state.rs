@@ -1,6 +1,6 @@
 //! Compare what the whole call writes with what a detached part writes.
 
-use crate::probe::short;
+use crate::probe::shown;
 use soroban_sdk::{
     xdr::{ContractDataDurability, LedgerEntryData, LedgerKey, ScAddress, ScBytes, ScVal},
     Env,
@@ -103,7 +103,7 @@ fn is_temporary(key: &LedgerKey) -> bool {
 pub(crate) fn first_difference(first: &State, second: &State) -> Option<String> {
     let mut keys = first.keys().chain(second.keys());
     keys.find(|key| first.get(key) != second.get(key))
-        .map(describe)
+        .map(|key| describe(key, false))
 }
 
 /// Every replay spends a nonce. That is bookkeeping, not an effect of the call.
@@ -193,13 +193,14 @@ pub(crate) fn whole_number(value: &ScVal) -> Option<String> {
 impl Difference {
     /// A short name for the entry, such as `CAAA…ITA4 Shares(CAAA…D2KM)`.
     pub fn entry(&self) -> String {
-        describe(&self.key)
+        describe(&self.key, false)
     }
 }
 
+/// `{}` shortens addresses, and `{:#}` prints them in full.
 impl std::fmt::Display for Difference {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let entry = self.entry();
+        let entry = describe(&self.key, f.alternate());
         match self.kind {
             Kind::Missing => write!(f, "never written: {entry}"),
             Kind::Extra => write!(f, "written only by the replay: {entry}"),
@@ -208,21 +209,25 @@ impl std::fmt::Display for Difference {
     }
 }
 
-fn describe(key: &LedgerKey) -> String {
+fn describe(key: &LedgerKey, in_full: bool) -> String {
     match key {
         LedgerKey::ContractData(data) => {
-            format!("{} {}", short(&data.contract), value(&data.key))
+            format!(
+                "{} {}",
+                shown(&data.contract, in_full),
+                value(&data.key, in_full)
+            )
         }
         LedgerKey::Account(account) => {
             format!(
                 "account {}",
-                short(&ScAddress::Account(account.account_id.clone()))
+                shown(&ScAddress::Account(account.account_id.clone()), in_full)
             )
         }
         LedgerKey::Trustline(line) => {
             format!(
                 "trustline of {}",
-                short(&ScAddress::Account(line.account_id.clone()))
+                shown(&ScAddress::Account(line.account_id.clone()), in_full)
             )
         }
         LedgerKey::ContractCode(_) => "contract code".to_string(),
@@ -231,11 +236,11 @@ fn describe(key: &LedgerKey) -> String {
 }
 
 /// A storage key the way its author wrote it: `Shares(CAAA…D2KM)`. Reports use it for arguments too.
-pub(crate) fn value(v: &ScVal) -> String {
+pub(crate) fn value(v: &ScVal, in_full: bool) -> String {
     match v {
         ScVal::Symbol(s) => s.0.to_utf8_string_lossy(),
         ScVal::String(s) => format!("{:?}", s.0.to_utf8_string_lossy()),
-        ScVal::Address(a) => short(a),
+        ScVal::Address(a) => shown(a, in_full),
         ScVal::Bool(b) => b.to_string(),
         ScVal::U32(n) => n.to_string(),
         ScVal::I32(n) => n.to_string(),
@@ -250,7 +255,7 @@ pub(crate) fn value(v: &ScVal) -> String {
                 items
                     .iter()
                     .skip(from)
-                    .map(value)
+                    .map(|item| value(item, in_full))
                     .collect::<std::vec::Vec<_>>()
                     .join(", ")
             };
@@ -353,7 +358,7 @@ mod tests {
         );
         let kinds: BTreeMap<String, Kind> = differences(&whole, &part, false)
             .into_iter()
-            .map(|d| (describe(&d.key), d.kind))
+            .map(|d| (describe(&d.key, false), d.kind))
             .collect();
         assert_eq!(kinds.len(), 3);
         let of = |name: &str| *kinds.iter().find(|(k, _)| k.ends_with(name)).unwrap().1;
@@ -419,27 +424,34 @@ mod tests {
         let list = ScVal::Vec(Some(
             vec![ScVal::U32(1), ScVal::Bool(true)].try_into().unwrap(),
         ));
-        assert_eq!(value(&pair), "Order(7)");
-        assert_eq!(value(&unit), "Shop");
-        assert_eq!(value(&list), "[1, true]");
+        assert_eq!(value(&pair, false), "Order(7)");
+        assert_eq!(value(&unit, false), "Shop");
+        assert_eq!(value(&list, false), "[1, true]");
         assert_eq!(
-            value(&ScVal::U128(UInt128Parts { hi: 1, lo: 0 })),
+            value(&ScVal::U128(UInt128Parts { hi: 1, lo: 0 }), false),
             "18446744073709551616"
         );
         assert_eq!(
-            value(&ScVal::I128(Int128Parts { hi: -1, lo: 0 })),
+            value(&ScVal::I128(Int128Parts { hi: -1, lo: 0 }), false),
             "-18446744073709551616"
         );
         assert_eq!(
-            value(&ScVal::Bytes(ScBytes(vec![1, 2, 3].try_into().unwrap()))),
+            value(
+                &ScVal::Bytes(ScBytes(vec![1, 2, 3].try_into().unwrap())),
+                false
+            ),
             "010203"
         );
         assert_eq!(
-            value(&ScVal::Bytes(ScBytes(
-                vec![0, 1, 2, 3, 4, 5].try_into().unwrap()
-            ))),
+            value(
+                &ScVal::Bytes(ScBytes(vec![0, 1, 2, 3, 4, 5].try_into().unwrap())),
+                false
+            ),
             "0001…0405"
         );
-        assert_eq!(value(&ScVal::LedgerKeyContractInstance), "instance storage");
+        assert_eq!(
+            value(&ScVal::LedgerKeyContractInstance, false),
+            "instance storage"
+        );
     }
 }

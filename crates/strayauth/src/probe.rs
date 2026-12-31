@@ -85,7 +85,7 @@ impl std::fmt::Display for ProbeError {
                  number"
             ),
             Self::Unsupported(address, why) => {
-                write!(f, "cannot sign for {}: {why}", short(address))
+                write!(f, "cannot sign for {}: {why}", shown(address, f.alternate()))
             }
         }
     }
@@ -699,9 +699,14 @@ fn orders<E>(
     Ok(false)
 }
 
-/// Short form of an address for reports: the first and last four characters.
-pub(crate) fn short(address: &ScAddress) -> String {
+/// An address for reports: the first and last four characters, or all of it.
+///
+/// Whatever prints addresses asks for the full ones with the alternate form, `{:#}`.
+pub(crate) fn shown(address: &ScAddress, in_full: bool) -> String {
     let full = address.to_string();
+    if in_full {
+        return full;
+    }
     match (full.get(..4), full.get(full.len().saturating_sub(4)..)) {
         (Some(head), Some(tail)) if full.len() > 8 => format!("{head}…{tail}"),
         _ => full,

@@ -2,7 +2,7 @@
 
 use crate::{
     enforce::Unsupported,
-    probe::short,
+    probe::shown,
     state::{value, whole_number, Difference},
     Call, Entry,
 };
@@ -183,24 +183,26 @@ impl Report {
     }
 }
 
+/// `{}` shortens addresses, and `{:#}` prints them in full.
 impl std::fmt::Display for Report {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let contract = short(&self.call.as_xdr().contract_address);
+        let contract = shown(&self.call.as_xdr().contract_address, f.alternate());
         writeln!(f, "call {contract}.{}", self.call.function())?;
         if self.findings.is_empty() {
             writeln!(f, "  needs no signed authorization")?;
         }
         for finding in &self.findings {
-            write!(f, "{finding}")?;
+            finding.fmt(f)?;
         }
         Ok(())
     }
 }
 
+/// `{}` shortens addresses, and `{:#}` prints them in full.
 impl std::fmt::Display for Finding {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let who = short(&self.entry.authorizer);
-        let root = self.root_label();
+        let who = shown(&self.entry.authorizer, f.alternate());
+        let root = self.root(f.alternate());
         match &self.verdict {
             Verdict::Tied => {
                 writeln!(f, "  ok       {who} signs {root}, which is the call itself")?
@@ -230,7 +232,7 @@ impl std::fmt::Display for Finding {
         }
         // Under the user's own call they add nothing: the user chose them.
         if self.verdict != Verdict::Tied {
-            if let Some(arguments) = self.arguments() {
+            if let Some(arguments) = self.arguments_shown(f.alternate()) {
                 writeln!(f, "             {arguments}")?;
             }
         }
@@ -250,7 +252,9 @@ impl std::fmt::Display for Finding {
             )?;
         }
         for difference in &self.differences {
-            writeln!(f, "             {difference}")?;
+            f.write_str("             ")?;
+            difference.fmt(f)?;
+            writeln!(f)?;
             if let Some(numbers) = &difference.numbers {
                 writeln!(f, "               {numbers}")?;
             }
@@ -281,10 +285,14 @@ impl Finding {
 
     /// The function the entry starts at, with the contract shortened.
     pub fn root_label(&self) -> String {
+        self.root(false)
+    }
+
+    fn root(&self, in_full: bool) -> String {
         match self.entry.root() {
             Some(call) => format!(
                 "{}.{}",
-                short(&call.as_xdr().contract_address),
+                shown(&call.as_xdr().contract_address, in_full),
                 call.function()
             ),
             None => "contract creation".to_string(),
@@ -298,6 +306,10 @@ impl Finding {
     /// exception: its amount and its recipient decide how bad a finding is, so they are printed whole,
     /// as `transfers 100 to CAAA…` with the whole address.
     pub fn arguments(&self) -> Option<String> {
+        self.arguments_shown(false)
+    }
+
+    fn arguments_shown(&self, in_full: bool) -> Option<String> {
         let root = self.entry.root()?;
         let args = root.as_xdr().args.as_slice();
         if let Some(transfer) = transfer(&root.function(), args) {
@@ -308,7 +320,7 @@ impl Finding {
             _ => format!(
                 "with {}",
                 args.iter()
-                    .map(argument)
+                    .map(|arg| argument(arg, in_full))
                     .collect::<std::vec::Vec<_>>()
                     .join(", ")
             ),
@@ -326,14 +338,18 @@ fn transfer(function: &str, args: &[ScVal]) -> Option<String> {
     }
 }
 
-/// One argument: a number in full, bytes in hexadecimal, anything else like a storage key.
-fn argument(v: &ScVal) -> String {
+/// One argument: a number in full, bytes in hexadecimal, anything else like a storage key. It is cut when it
+/// is long, unless that would cut an address that has to be in full.
+fn argument(v: &ScVal, in_full: bool) -> String {
+    if in_full && value(v, true) != value(v, false) {
+        return value(v, true);
+    }
     let text = match v {
         ScVal::Bytes(bytes) => {
             let hex: String = bytes.0.iter().map(|byte| format!("{byte:02x}")).collect();
             format!("0x{hex}")
         }
-        _ => whole_number(v).unwrap_or_else(|| value(v)),
+        _ => whole_number(v).unwrap_or_else(|| value(v, false)),
     };
     cut(&text)
 }
@@ -373,16 +389,21 @@ mod tests {
 
     #[test]
     fn numbers_bytes_and_strings_read_as_written() {
-        assert_eq!(argument(&amount(100)), "100");
+        assert_eq!(argument(&amount(100), false), "100");
         assert_eq!(
-            argument(&ScVal::Bytes(ScBytes(vec![0xab, 0x01].try_into().unwrap()))),
+            argument(
+                &ScVal::Bytes(ScBytes(vec![0xab, 0x01].try_into().unwrap())),
+                false
+            ),
             "0xab01"
         );
         let text = ScVal::String(ScString(
             "a very long note that goes on".try_into().unwrap(),
         ));
-        assert_eq!(argument(&text).chars().count(), LONGEST);
-        assert!(argument(&contract(0)).contains('…'));
+        assert_eq!(argument(&text, false).chars().count(), LONGEST);
+        assert!(argument(&contract(0), false).contains('…'));
+        // An address is longer than the limit, and in full it is not cut.
+        assert_eq!(argument(&contract(0), true).len(), 56);
     }
 
     #[test]
